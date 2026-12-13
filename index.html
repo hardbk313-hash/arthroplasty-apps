@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:,">
+<title>人工関節 患者データ</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eef2f7;color:#1b2430;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;font-size:17px;line-height:1.6;padding:calc(20px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(30px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left))}
+main{max-width:640px;margin:0 auto}
+h1{font-size:24px;margin:6px 0 4px;text-align:center}
+.sub{text-align:center;color:#5b6778;margin:0 0 20px;font-size:15px}
+.apps{display:grid;gap:16px}
+@media (min-width:600px){.apps{grid-template-columns:1fr 1fr}}
+a.app{display:flex;align-items:center;gap:16px;min-height:110px;padding:18px;border-radius:18px;color:#fff;text-decoration:none;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.12)}
+a.app img{width:72px;height:72px;border-radius:16px;background:#fff}
+a.app .t{font-size:26px}
+a.app .s{display:block;font-size:15px;font-weight:500;opacity:.92}
+.tka{background:#0b63c5}.tha{background:#0f7a6c}
+.card{background:#fff;border:1px solid #d4dbe5;border-radius:14px;padding:14px 18px;margin-top:18px}
+.card h2{font-size:17px;margin:0 0 8px}
+ol{margin:0;padding-left:1.4em}
+.note{background:#fff6df;border:1px solid #f0d58a;color:#6b4300;border-radius:12px;padding:10px 14px;margin-top:18px;font-size:15px}
+</style>
+</head>
+<body>
+<main>
+<h1>人工関節 患者データ</h1>
+<p class="sub">使うアプリを選んでください</p>
+<div class="apps">
+  <a class="app tka" href="./tka/"><img src="./tka/icon-192.png" alt=""><span><span class="t">TKA</span><span class="s">TKA 患者データ</span></span></a>
+  <a class="app tha" href="./tha/"><img src="./tha/icon-192.png" alt=""><span><span class="t">THA</span><span class="s">THA 患者データ</span></span></a>
+</div>
+<div class="card">
+  <h2>ホーム画面に追加する（iPhone / iPad）</h2>
+  <ol>
+    <li>Safari で上の TKA または THA のボタンを押してアプリを開きます。</li>
+    <li>Safari の<strong>共有ボタン</strong>（□に↑のマーク）をタップします。</li>
+    <li><strong>「ホーム画面に追加」</strong>を選び、<strong>「追加」</strong>をタップします。</li>
+    <li>もう一方のアプリも同じ手順で追加します。</li>
+  </ol>
+  <p style="margin:8px 0 0;font-size:15px;color:#5b6778">追加したあとは、ホーム画面のアイコンから起動できます。一度オンラインで開いておけば、その後はネットにつながなくても使えます。</p>
+</div>
+<div class="note"><b>患者データはこの端末の中にだけ保存されます。</b>サーバーには送られません。端末の故障やデータ消去に備え、アプリ内の「バックアップ (JSON)」でこまめに保存してください。TKA と THA のデータは別々に保存されます。</div>
+</main>
+</body>
+</html>
