@@ -105,6 +105,38 @@ body{overscroll-behavior-y:none}
   .row .c-ins{justify-self:start}
   .row .c-date,.row .c-as,.row .c-dx{font-size:16px;color:var(--text)}
 }
+
+/* ---- v2 additions ---- */
+.lnote{color:var(--muted);font-weight:500;font-size:13px;margin-left:6px}
+.seg.checks button::before{content:'☐';margin-right:6px;font-size:17px}
+.seg.checks button[aria-pressed=true]::before{content:'☑'}
+.seg button.legacy{border-style:dashed;border-color:#d08a00}
+.seg button.legacy .legtag{color:#b26b00;font-size:13px;margin-left:2px}
+.seg button.legacy[aria-pressed=true] .legtag{color:#fff}
+.sublbl{font-size:14px;color:var(--muted);margin-bottom:4px}
+.computed{min-height:48px;min-width:110px;display:flex;align-items:center;padding:0 14px;border-radius:10px;background:#f1f4f8;border:1.5px dashed var(--line);font-size:18px;font-weight:700}
+.tptabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:#e6ebf2;border-radius:12px;padding:4px;margin-bottom:14px;position:sticky;top:calc(56px + env(safe-area-inset-top));z-index:5}
+.tptabs button{min-height:44px;border:0;border-radius:9px;background:transparent;font-size:14.5px;font-weight:600;color:var(--muted);padding:0 4px;line-height:1.2;position:relative}
+.tptabs button[aria-selected=true]{background:#fff;color:var(--accent-d);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.tptabs .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:transparent;margin-left:4px;vertical-align:middle}
+.tptabs .dot.on{background:var(--ok)}
+.tpb{display:inline-flex;gap:3px;flex-wrap:nowrap}
+.tpb span{font-size:11px;line-height:1.5;padding:0 5px;border-radius:6px;border:1px solid var(--line);color:#9aa5b4;white-space:nowrap}
+.tpb span.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.row{grid-template-columns:auto minmax(0,1fr) auto auto;grid-template-areas:"id id date del" "side dx tp tp"}
+.row .c-side{grid-area:side;font-size:14.5px;color:var(--muted)}
+.row .c-dx{grid-area:dx}
+.row .c-tp{grid-area:tp;justify-self:end}
+@media (min-width:720px){
+  .lhead,.row{grid-template-columns:1.1fr 1fr .6fr 1.6fr 1.4fr 70px;grid-template-areas:"id date side dx tp del"}
+  .row .c-tp{justify-self:start}
+  .row .c-side{font-size:16px;color:var(--text)}
+  .tptabs button{font-size:16px}
+}
+.tppanel[hidden]{display:none!important}
+.tptabs button{white-space:nowrap;font-size:13.5px}
+.tptabs .dot{position:absolute;top:6px;right:6px;margin:0}
+@media (min-width:600px){.tptabs button{font-size:16px}}
 </style>
 </head>
 <body>
@@ -123,15 +155,22 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
 </script>
 <script>
 'use strict';
+
+
 /* =====================================================================
-   設定 (CONFIG) — 項目・選択肢はここだけを編集すれば変更できます。
-   type: text | number | date | textarea | suggest | choice | rom
-   choice: options=選択肢, textWhen=その値を選ぶと自由記述欄を表示,
-           textMode='replace'(その他: 自由記述で置き換え) / 'append'(あり（○○）)
-   suggest: 過去に入力した値を候補として記憶 (固定リストなし)
+   設定 (CONFIG) — 項目・選択肢・見出しはここだけを編集すれば変更できます。
+   fields の並び順 ＝ Excel出力の列順（ユーザーのExcelの項目順）。画面は section ごとに表示。
+   type: text | number | date | textarea | suggest | choice | checks | computed | rom
+     number : unit, min, max, decimal(小数可), signed(マイナス可・±ボタン)
+     choice : options, textWhen=その値で自由記述欄を表示, textMode 'replace'|'append', textType 'date',
+              legacy={旧値:'表示する注記'}, numericExport=数値ならExcelに数値で出力
+     checks : 複数選択。options, otherText=その他(自由記載)欄あり。Excelでは「、」区切り
+     computed: compute 'bmi' (身長・体重から自動計算)
+   evalFields × timepoints で評価項目が時期ごとに展開されます（Excel見出しは「術前_JOA」など）。
    ===================================================================== */
 const CONFIG = {
   appTitle: 'TKA 患者データ',
+  appVersion: '2.0',
   sheetName: 'TKA',
   exportTitleCell: 'TKA',
   dateFormat: 'yyyy/mm/dd',
@@ -141,50 +180,112 @@ const CONFIG = {
   backupId: 'tka-patient-data',
   filePrefix: 'TKA',
   sections: ['患者情報', '手術情報', '評価'],
-  // 配列の順序＝Excel出力の列順（元のExcelの項目順）。画面は section ごとにまとめて表示。
+  evalSection: '評価',
   fields: [
+    // ---- 患者情報 ----
     { key: 'pid', label: 'ID', type: 'text', section: '患者情報', required: true, placeholder: '患者ID（重複不可）' },
     { key: 'sex', label: '性別', type: 'choice', section: '患者情報', options: ['男', '女'] },
     { key: 'age', label: '年齢', type: 'number', section: '患者情報', unit: '歳', min: 0, max: 130 },
-    { key: 'surgeryDate', label: '手術日', type: 'date', section: '手術情報' },
     { key: 'dx', label: '診断名', type: 'choice', section: '患者情報', wide: true,
       options: ['変形性膝関節症', '関節リウマチ', '特発性骨壊死', 'その他'],
       textWhen: 'その他', textMode: 'replace', textPlaceholder: '診断名を入力' },
-    { key: 'history', label: '既往歴', type: 'textarea', section: '患者情報', wide: true },
-    { key: 'implant', label: '使用インプラント', type: 'suggest', section: '手術情報', placeholder: '入力すると過去の入力が候補に出ます' },
+    { key: 'side', label: '手術側', type: 'choice', section: '患者情報', options: ['右', '左'] },
+    { key: 'surgType', label: '手術概要', type: 'choice', section: '患者情報', options: ['初回手術', '再手術'] },
+    { key: 'hx', label: '既往歴', type: 'checks', section: '患者情報', wide: true, options: ['高血圧', '糖尿病', '高脂血症'], otherText: true, otherPlaceholder: 'その他の既往歴（自由記載）' },
+    { key: 'meds', label: '内服薬', type: 'checks', section: '患者情報', wide: true, options: ['抗凝固薬', '骨粗しょう症薬'], otherText: true, otherPlaceholder: 'その他の内服薬（自由記載）' },
+    { key: 'job', label: '職業', type: 'text', section: '患者情報' },
+    { key: 'hobby', label: '趣味', type: 'text', section: '患者情報' },
+    { key: 'height', label: '身長', type: 'number', section: '患者情報', unit: 'cm', decimal: true, min: 50, max: 250 },
+    { key: 'weight', label: '体重', type: 'number', section: '患者情報', unit: 'kg', decimal: true, min: 10, max: 300 },
+    { key: 'bmi', label: 'BMI', type: 'computed', compute: 'bmi', decimals: 1, section: '患者情報', hint: '身長・体重から自動計算' },
+    { key: 'menopause', label: '閉経時期', type: 'text', section: '患者情報', placeholder: '例：52歳' },
+    { key: 'kl', label: 'KL分類', type: 'choice', section: '患者情報', options: ['0', 'I', 'II', 'III', 'IV'] },
+    { key: 'fta', label: 'FTA', type: 'number', section: '患者情報', unit: '°', decimal: true, signed: true },
+    { key: 'hka', label: 'HKA', type: 'number', section: '患者情報', unit: '°', decimal: true, signed: true },
+    { key: 'mldfa', label: 'mLDFA', type: 'number', section: '患者情報', unit: '°', decimal: true, signed: true },
+    { key: 'mpta', label: 'MPTA', type: 'number', section: '患者情報', unit: '°', decimal: true, signed: true },
+    { key: 'pts', label: 'PTA（posterior tibial slope）', type: 'number', section: '患者情報', unit: '°', decimal: true, signed: true },
+    { key: 'isr', label: 'Insall-Salvati ratio', type: 'number', section: '患者情報', decimal: true, min: 0, max: 5, placeholder: '例：1.05' },
+    { key: 'notes', label: 'その他特記事項', type: 'textarea', section: '患者情報', wide: true },
+    // ---- 手術情報 ----
+    { key: 'surgeryDate', label: '手術日', type: 'date', section: '手術情報' },
+    { key: 'opTime', label: '手術時間', type: 'number', section: '手術情報', unit: '分', min: 0, max: 1440 },
+    { key: 'blood', label: '出血量', type: 'number', section: '手術情報', unit: 'mL', min: 0, max: 20000 },
+    { key: 'anesthesia', label: '麻酔法', note: '複数選択可', type: 'checks', section: '手術情報', wide: true, options: ['全身麻酔', '腰椎麻酔', '伝達麻酔'] },
     { key: 'approach', label: 'アプローチ', type: 'choice', section: '手術情報', wide: true,
       options: ['Medial parapatellar', 'Midvastus', 'Subvastus', 'その他'],
       textWhen: 'その他', textMode: 'replace', textPlaceholder: 'アプローチを入力' },
     { key: 'navigation', label: 'ナビゲーション使用', type: 'choice', section: '手術情報', wide: true,
-      options: ['なし', 'あり'],
-      textWhen: 'あり', textMode: 'append', textPlaceholder: '種類（任意）例: ナビ・ロボット名' },
-    { key: 'cement', label: 'セメント使用', type: 'choice', section: '手術情報', options: ['あり', 'なし', 'ハイブリッド'] },
-    { key: 'patella', label: '膝蓋骨置換', type: 'choice', section: '手術情報', options: ['あり', 'なし'] },
+      options: ['なし', 'あり'], textWhen: 'あり', textMode: 'append', textPlaceholder: '種類（任意）例: ナビ・ロボット名' },
+    { key: 'implantName', label: 'インプラント名', type: 'suggest', section: '手術情報', placeholder: '過去の入力が候補に出ます' },
+    { key: 'maker', label: 'メーカー', type: 'suggest', section: '手術情報', placeholder: '過去の入力が候補に出ます' },
+    { key: 'cementFemur', label: 'セメント使用（大腿骨）', type: 'choice', section: '手術情報', options: ['あり', 'なし'] },
+    { key: 'cementTibia', label: 'セメント使用（脛骨）', type: 'choice', section: '手術情報', options: ['あり', 'なし'] },
     { key: 'insert', label: 'インサート種類', type: 'choice', section: '手術情報', wide: true,
-      options: ['CR', 'PS', 'CS', 'MP', 'BCS', 'その他'],
-      textWhen: 'その他', textMode: 'replace', textPlaceholder: 'インサート種類を入力' },
-    { key: 'bmd', label: '骨密度', type: 'text', section: '評価', wide: true, placeholder: '例: YAM 75% / T-score -2.1' },
-    { key: 'rom', label: '可動域', type: 'rom', section: '評価', wide: true,
-      // Excel出力: 可動域列に「伸展 -5° / 屈曲 120°」、末尾に分析用の2列を追加
+      options: ['CR', 'PS', 'CS', 'MP', 'BCS', 'その他'], textWhen: 'その他', textMode: 'replace', textPlaceholder: 'インサート種類を入力' },
+    { key: 'patella', label: '膝蓋骨置換', type: 'choice', section: '手術情報', options: ['あり', 'なし'] },
+    { key: 'surgOther', label: 'その他（自由記載）', type: 'textarea', section: '手術情報', wide: true }
+  ],
+  timepoints: [
+    { key: 'pre', label: '術前',      prefix: '術前',  short: '術前' },
+    { key: 'm3',  label: '術後3ヶ月', prefix: '3ヶ月', short: '3M' },
+    { key: 'm6',  label: '術後6ヶ月', prefix: '6ヶ月', short: '6M' },
+    { key: 'y1',  label: '術後1年',   prefix: '1年',   short: '1Y' }
+  ],
+  evalFields: [
+    { key: 'joa',  label: 'JOA score', exportLabel: 'JOA', type: 'number', unit: '点', min: 0, max: 100 },
+    { key: 'jkom', label: 'JKOM', exportLabel: 'JKOM', type: 'number', unit: '点', min: 0, max: 100 },
+    { key: 'bmd',  label: '骨密度', type: 'text', wide: true, placeholder: '例: YAM 75% / T-score -2.1' },
+    { key: 'rom',  label: '可動域', type: 'rom', wide: true,
       parts: [
         { key: 'romExt',  label: '伸展', unit: '°', exportHeader: '可動域_伸展' },
         { key: 'romFlex', label: '屈曲', unit: '°', exportHeader: '可動域_屈曲' }
-      ] }
+      ] },
+    { key: 'comp', label: '合併症', type: 'choice', wide: true, options: ['なし', 'あり'], textWhen: 'あり', textMode: 'append', textPlaceholder: '合併症の内容' },
+    { key: 'revision', label: '再置換', type: 'choice', wide: true, options: ['なし', 'あり'], textWhen: 'あり', textMode: 'append', textType: 'date', textLabel: '再置換日' }
   ],
   // 一覧に表示する列 (左から)
   listColumns: [
-    { cls: 'c-id',   head: 'ID',        get: r => r.pid },
+    { cls: 'c-id',   head: 'ID',     get: r => r.pid },
     { cls: 'c-date', head: '手術日', sort: true, get: r => fmtDate(r.surgeryDate) },
-    { cls: 'c-as',   head: '年齢/性別', get: r => (r.age != null ? r.age + '歳' : '—') + ' / ' + (r.sex || '—') },
-    { cls: 'c-dx',   head: '診断名',    get: r => dispVal(r, 'dx') || '—' },
-    { cls: 'c-ins',  head: 'インサート', get: r => dispVal(r, 'insert') || '—' }
+    { cls: 'c-side', head: '手術側', get: r => r.side || '—' },
+    { cls: 'c-dx',   head: '診断名', get: r => dispVal(r, 'dx') || '—' },
+    { cls: 'c-tp',   head: '評価',   get: r => tpBadges(r) }
   ],
-  // 一覧の絞り込み (選択肢は上のfieldsから取得)
-  listFilters: [ { key: 'dx', label: '診断名' }, { key: 'insert', label: 'インサート' } ]
+  listFilters: [ { key: 'dx', label: '診断名' }, { key: 'insert', label: 'インサート' } ],
+  // 旧形式 (v1) 固有の変換。共通の変換 (既往歴・骨密度・可動域→術前) はエンジン側。
+  migrateV1(r) {
+    if (r.implant != null) { if (!r.implantName) r.implantName = r.implant; delete r.implant; }
+    if (r.cement != null) {
+      const c = String(r.cement); delete r.cement;
+      if (c === 'あり' || c === 'なし') { if (!r.cementFemur) r.cementFemur = c; if (!r.cementTibia) r.cementTibia = c; }
+      else if (c) r.surgOther = [r.surgOther, '旧データ：セメント ' + c].filter(Boolean).join('\n');
+    }
+  }
 };
 
+
+/* =====================================================================
+   エンジン部分 (TKA/THA 共通)。項目・選択肢は上の CONFIG で変更します。
+   ===================================================================== */
+const SCHEMA_V = 2;   // 保存データ形式のバージョン (v1 = 2026/12 初版)
+
+/* ---------------- CONFIG展開: 評価項目 × 時期 → 平坦なフィールド一覧 ---------------- */
+const FIELDS = (function expand() {
+  const out = CONFIG.fields.slice();
+  CONFIG.timepoints.forEach(tp => CONFIG.evalFields.forEach(ef => {
+    const f = Object.assign({}, ef, { key: tp.key + '_' + ef.key, baseKey: ef.key, tp: tp.key, section: CONFIG.evalSection,
+      exportLabel: tp.prefix + '_' + (ef.exportLabel || ef.label) });
+    if (ef.parts) f.parts = ef.parts.map(p => Object.assign({}, p, { key: tp.key + '_' + p.key, exportHeader: tp.prefix + '_' + p.exportHeader }));
+    out.push(f);
+  }));
+  return out;
+})();
+const FMAP = new Map(FIELDS.map(f => [f.key, f]));
+const F = key => FMAP.get(key);
+const ROM_BASE_KEYS = [].concat(...CONFIG.evalFields.filter(f => f.type === 'rom').map(f => f.parts.map(p => p.key)));
+
 /* ---------------- ユーティリティ ---------------- */
-const F = key => CONFIG.fields.find(f => f.key === key);
 function h(tag, attrs, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -201,6 +302,7 @@ const pad = n => String(n).padStart(2, '0');
 const nowIso = () => new Date().toISOString();
 const normId = s => String(s == null ? '' : s).normalize('NFKC').trim().toLowerCase();
 const newUid = () => (crypto.randomUUID ? crypto.randomUUID() : 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
+const isEmpty = v => v == null || v === '' || (Array.isArray(v) && !v.length);
 function fmtDate(s) { return s ? String(s).replace(/-/g, '/') : '—'; }
 function stamp() { const d = new Date(); return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '_' + pad(d.getHours()) + pad(d.getMinutes()); }
 function parseNum(s) {
@@ -208,7 +310,7 @@ function parseNum(s) {
   if (typeof s === 'number') return isFinite(s) ? s : NaN;
   let t = String(s).normalize('NFKC').replace(/[−–—ー‐]/g, '-').replace(/[°度\s]/g, '');
   if (t === '' || t === '-') return null;
-  return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
+  return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : /^-?\.\d+$/.test(t) ? Number(t.replace('.', '0.')) : NaN;
 }
 // 共有メニュー (iOSの共有シート) があればファイルを渡し、なければ従来のダウンロード
 function download(blob, name) {
@@ -233,35 +335,56 @@ function saveFile(blob, name, mime, title) {
   download(blob, name); return Promise.resolve('downloaded');
 }
 
-/* ---------------- 値の整形 ---------------- */
+/* ---------------- 値の計算・整形 ---------------- */
+function computeVal(rec, f) {
+  if (f.compute === 'bmi') {
+    const ht = parseNum(rec.height), wt = parseNum(rec.weight);
+    if (!ht || !wt || Number.isNaN(ht) || Number.isNaN(wt) || ht <= 0 || wt <= 0) return null;
+    const b = wt / Math.pow(ht / 100, 2);
+    return isFinite(b) ? Math.round(b * Math.pow(10, f.decimals || 1)) / Math.pow(10, f.decimals || 1) : null;
+  }
+  return null;
+}
+function romText(rec, f) {
+  const out = []; const compact = f.format === 'compact';
+  f.parts.forEach(p => { const v = rec[p.key]; if (v != null && v !== '') out.push(compact ? p.label + v : p.label + ' ' + v + '°'); });
+  return out.join(compact ? '/' : ' / ');
+}
 // 画面・Excel用の表示文字列
 function dispVal(rec, key) {
-  const f = F(key);
+  const f = F(key); if (!f) return '';
   if (f.type === 'rom') return romText(rec, f);
-  let v = rec[key];
+  if (f.type === 'checks') {
+    const arr = Array.isArray(rec[key]) ? rec[key] : []; const t = String(rec[key + '_text'] || '').trim();
+    return arr.concat(t ? [t] : []).join('、');
+  }
+  if (f.type === 'computed') { const v = rec[key] != null ? rec[key] : computeVal(rec, f); return v == null ? '' : String(v); }
+  const v = rec[key];
   if (v == null || v === '') return '';
   if (f.textWhen && v === f.textWhen) {
-    const t = String(rec[key + '_text'] || '').trim();
+    let t = String(rec[key + '_text'] || '').trim(); if (f.textType === 'date' && t) t = fmtDate(t);
     if (f.textMode === 'append') return t ? v + '（' + t + '）' : v;
     return t || v;
   }
   return String(v);
 }
-function romText(rec, f) {
-  const out = [];
-  const compact = f.format === 'compact';
-  f.parts.forEach(p => { const v = rec[p.key]; if (v != null && v !== '') out.push(compact ? p.label + v : p.label + ' ' + v + '°'); });
-  return out.join(compact ? '/' : ' / ');
-}
+function sortByOptions(arr, opts) { return arr.slice().sort((a, b) => { const ia = opts.indexOf(a), ib = opts.indexOf(b); return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib); }); }
 // 入力下書き/外部データ → 保存形式 (空は省略, 数値は数値化)
 function normalize(d) {
-  const o = { uid: d.uid, createdAt: d.createdAt, updatedAt: d.updatedAt };
-  for (const f of CONFIG.fields) {
+  const o = { uid: d.uid, createdAt: d.createdAt, updatedAt: d.updatedAt, _v: SCHEMA_V };
+  for (const f of FIELDS) {
     if (f.type === 'rom') { f.parts.forEach(p => { const n = parseNum(d[p.key]); if (n != null && !Number.isNaN(n)) o[p.key] = n; }); continue; }
+    if (f.type === 'computed') { const v = computeVal(d, f); if (v != null) o[f.key] = v; continue; }
+    if (f.type === 'checks') {
+      let a = d[f.key]; if (typeof a === 'string') a = a.split(/[、,]/);
+      if (Array.isArray(a)) { a = [...new Set(a.map(x => String(x).trim()).filter(Boolean))]; if (a.length) o[f.key] = sortByOptions(a, f.options); }
+      const t = String(d[f.key + '_text'] || '').trim(); if (t) o[f.key + '_text'] = t;
+      continue;
+    }
     let v = d[f.key];
     if (v == null) continue;
     if (f.type === 'number') { const n = parseNum(v); if (n != null && !Number.isNaN(n)) o[f.key] = n; continue; }
-    v = String(v); if (f.type !== 'textarea') v = v.trim(); else v = v.replace(/\s+$/,'');
+    v = String(v); if (f.type !== 'textarea') v = v.trim(); else v = v.replace(/\s+$/, '');
     if (v === '') continue;
     o[f.key] = v;
     if (f.textWhen && v === f.textWhen) { const t = String(d[f.key + '_text'] || '').trim(); if (t) o[f.key + '_text'] = t; }
@@ -272,7 +395,7 @@ function validate(d, uid) {
   const errs = {};
   if (!String(d.pid || '').trim()) errs.pid = 'IDを入力してください';
   else if (records.some(r => r.uid !== uid && normId(r.pid) === normId(d.pid))) errs.pid = 'このIDは既に登録されています（重複不可）';
-  for (const f of CONFIG.fields) {
+  for (const f of FIELDS) {
     const parts = f.type === 'rom' ? f.parts : (f.type === 'number' ? [f] : []);
     parts.forEach(p => {
       const raw = d[p.key]; if (raw == null || String(raw).trim() === '') return;
@@ -282,6 +405,38 @@ function validate(d, uid) {
     });
   }
   return errs;
+}
+function hasTpData(rec, tpKey) {
+  return FIELDS.some(f => f.tp === tpKey && (f.type === 'rom' ? f.parts.some(p => !isEmpty(rec[p.key])) : !isEmpty(rec[f.key])));
+}
+function tpBadges(rec) {
+  return h('span', { class: 'tpb', 'aria-label': '評価入力状況' }, CONFIG.timepoints.map(tp => {
+    const on = hasTpData(rec, tp.key);
+    return h('span', { class: on ? 'on' : null, 'data-tp': tp.key, title: tp.label + (on ? '：入力あり' : '：未入力') }, tp.short);
+  }));
+}
+
+/* ---------------- 旧形式データの変換 (v1 → v2) ---------------- */
+// 旧データの値は捨てずに新しい項目へ移す。JSON読み込み時も同じ変換を通す。
+function migrate(raw) {
+  if (!raw || typeof raw !== 'object') return raw;
+  if ((raw._v || 1) >= SCHEMA_V) return raw;
+  const r = Object.assign({}, raw);
+  // 旧「既往歴」(自由記載) → 既往歴「その他」欄へ
+  if (typeof r.history === 'string' && r.history.trim()) {
+    const old = r.history.trim().split(/\s*\n\s*/).filter(Boolean).join('、');
+    r.hx_text = [r.hx_text, old].filter(Boolean).join('、');
+  }
+  delete r.history;
+  // 旧「骨密度」「可動域」→ 術前
+  const pre = CONFIG.timepoints[0].key;
+  ['bmd'].concat(ROM_BASE_KEYS).forEach(k => {
+    if (!isEmpty(r[k]) && isEmpty(r[pre + '_' + k])) r[pre + '_' + k] = r[k];
+    delete r[k];
+  });
+  if (typeof CONFIG.migrateV1 === 'function') CONFIG.migrateV1(r);
+  r._v = SCHEMA_V;
+  return r;
 }
 
 /* ---------------- 保存 (IndexedDB / localStorage) ---------------- */
@@ -319,8 +474,9 @@ const Store = {
 
 /* ---------------- 状態 ---------------- */
 let records = [];
-const ui = { q: '', filters: {}, sortDir: 'desc' };
+const ui = { q: '', filters: {}, sortDir: 'desc', tab: CONFIG.timepoints[0].key };
 const root = document.getElementById('app');
+const $id = id => document.getElementById(id);
 
 /* ---------------- ダイアログ/トースト ---------------- */
 function dialog(msg, buttons) {
@@ -347,6 +503,7 @@ function lastBackupText() {
   if (!v) return '最終バックアップ: まだ取っていません';
   const d = new Date(v); return '最終バックアップ: ' + d.getFullYear() + '/' + pad(d.getMonth() + 1) + '/' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
 }
+function metaText() { return lastBackupText() + '　／　保存方式: ' + (Store.mode === 'idb' ? 'IndexedDB' : 'localStorage') + '　／　ver ' + CONFIG.appVersion; }
 function showList() {
   document.title = CONFIG.appTitle;
   const q = h('input', { type: 'search', id: 'search', placeholder: 'ID・診断名・インプラントなどで検索', value: ui.q, autocomplete: 'off', oninput: e => { ui.q = e.target.value; updateList(); } });
@@ -363,7 +520,7 @@ function showList() {
     h('div', { class: 'wrap' },
       h('div', { class: 'note', id: 'devnote' }, h('b', null, 'データはこの端末の中にだけ保存されます。'),
         '外部には送信されません。端末の故障・ブラウザのデータ消去に備え、こまめに「バックアップ（JSON）」を保存してください。iPad・iPhone間の移行も、バックアップの書き出し/読み込みで行えます。',
-        h('span', { class: 'meta', id: 'backupmeta' }, lastBackupText() + '　／　保存方式: ' + (Store.mode === 'idb' ? 'IndexedDB' : 'localStorage'))),
+        h('span', { class: 'meta', id: 'backupmeta' }, metaText())),
       h('div', { class: 'toolbar' },
         h('button', { class: 'btn primary', id: 'addbtn', onclick: () => showForm(null) }, '＋ 新規登録'), q),
       h('div', { class: 'filters' }, filters, sortBtn),
@@ -380,7 +537,7 @@ function showList() {
 function matches(r) {
   for (const [k, v] of Object.entries(ui.filters)) if (v && r[k] !== v) return false;
   const q = ui.q.normalize('NFKC').trim().toLowerCase(); if (!q) return true;
-  const hay = CONFIG.fields.map(f => dispVal(r, f.key)).concat([r.pid, r.history, r.bmd, r.surgeryDate]).join('\n').normalize('NFKC').toLowerCase();
+  const hay = FIELDS.map(f => dispVal(r, f.key)).concat([r.pid, r.surgeryDate]).join('\n').normalize('NFKC').toLowerCase();
   return q.split(/\s+/).every(w => hay.includes(w));
 }
 function sortRecs(a, b) {
@@ -391,8 +548,7 @@ function sortRecs(a, b) {
 }
 function updateList() {
   const list = $id('list'); if (!list) return;
-  const arrow = ui.sortDir === 'desc' ? '▼ 新しい順' : '▲ 古い順';
-  $id('sortbtn').textContent = '手術日 ' + arrow;
+  $id('sortbtn').textContent = '手術日 ' + (ui.sortDir === 'desc' ? '▼ 新しい順' : '▲ 古い順');
   const shown = records.filter(matches).sort(sortRecs);
   $id('count').textContent = records.length === 0 ? '' : shown.length + ' 件を表示（登録 ' + records.length + ' 件）';
   list.replaceChildren();
@@ -405,8 +561,6 @@ function updateList() {
     CONFIG.listColumns.map(c => h('div', { class: c.cls }, c.get(r))),
     h('div', { class: 'c-del' }, h('button', { class: 'delbtn', 'aria-label': r.pid + ' を削除', onclick: ev => { ev.stopPropagation(); deleteRecord(r.uid); } }, '削除')))));
 }
-const $id = id => document.getElementById(id);
-
 async function deleteRecord(uid) {
   const r = records.find(x => x.uid === uid); if (!r) return false;
   if (!(await confirmDlg('ID「' + r.pid + '」のデータを削除します。\nこの操作は元に戻せません。\n（必要ならバックアップを先に取ってください）', '削除する', true))) return false;
@@ -415,20 +569,34 @@ async function deleteRecord(uid) {
 }
 
 /* ---------------- 入力フォーム ---------------- */
-let draft, formUid, initialSnap, isNew;
+let draft, formUid, initialSnap, isNew, formHooks = [];
 function datalistValues(key) {
-  const set = new Map(); records.forEach(r => { const v = r[key]; if (v) set.set(v.normalize('NFKC').toLowerCase(), v); });
+  const set = new Map(); records.forEach(r => { const v = r[key]; if (typeof v === 'string' && v) set.set(v.normalize('NFKC').toLowerCase(), v); });
   return [...set.values()].sort((a, b) => a.localeCompare(b, 'ja'));
+}
+function onDraftChange() { formHooks.forEach(fn => fn()); }
+function setTab(tpKey) {
+  ui.tab = tpKey;
+  document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tpKey)));
+  document.querySelectorAll('[data-tp-panel]').forEach(p => { p.hidden = p.dataset.tpPanel !== tpKey; });
 }
 function showForm(uid) {
   const rec = uid ? records.find(r => r.uid === uid) : null;
-  isNew = !rec; formUid = rec ? rec.uid : newUid();
+  isNew = !rec; formUid = rec ? rec.uid : newUid(); formHooks = [];
   draft = rec ? JSON.parse(JSON.stringify(rec)) : { uid: formUid };
   initialSnap = JSON.stringify(normalize(draft));
   document.title = (isNew ? '新規登録' : '編集') + ' | ' + CONFIG.appTitle;
   const errBox = {};
-  const sections = CONFIG.sections.map(sec => h('div', { class: 'card', 'data-section': sec }, h('h2', null, sec),
-    h('div', { class: 'grid2' }, CONFIG.fields.filter(f => f.section === sec).map(f => buildField(f, errBox)))));
+  const sections = CONFIG.sections.map(sec => {
+    if (sec !== CONFIG.evalSection) return h('div', { class: 'card', 'data-section': sec }, h('h2', null, sec),
+      h('div', { class: 'grid2' }, FIELDS.filter(f => f.section === sec && !f.tp).map(f => buildField(f, errBox))));
+    const tabs = h('div', { class: 'tptabs', role: 'tablist', 'aria-label': '評価時期' }, CONFIG.timepoints.map(tp =>
+      h('button', { type: 'button', role: 'tab', 'data-tab': tp.key, id: 'tab_' + tp.key, 'aria-selected': 'false', onclick: () => setTab(tp.key) }, tp.label, h('span', { class: 'dot', 'data-dot': tp.key }))));
+    const panels = CONFIG.timepoints.map(tp => h('div', { class: 'grid2 tppanel', role: 'tabpanel', 'data-tp-panel': tp.key, hidden: true },
+      FIELDS.filter(f => f.tp === tp.key).map(f => buildField(f, errBox))));
+    formHooks.push(() => CONFIG.timepoints.forEach(tp => { const d = document.querySelector('[data-dot="' + tp.key + '"]'); if (d) d.classList.toggle('on', hasTpData(normalize(draft), tp.key)); }));
+    return h('div', { class: 'card', 'data-section': sec }, h('h2', null, sec), tabs, panels);
+  });
   const savebar = h('div', { class: 'savebar' },
     h('button', { class: 'btn', id: 'cancelbtn', onclick: () => leaveForm() }, 'キャンセル'),
     isNew ? null : h('button', { class: 'btn danger', id: 'formdelbtn', onclick: async () => { if (await deleteRecord(formUid)) showList(); } }, '削除'),
@@ -436,6 +604,7 @@ function showForm(uid) {
   root.replaceChildren(
     h('div', { class: 'topbar' }, h('button', { class: 'back', id: 'backbtn', onclick: () => leaveForm() }, '‹ 一覧'), h('h1', null, isNew ? '新規登録' : '編集: ' + (rec.pid || ''))),
     h('div', { class: 'wrap' }, sections), savebar);
+  setTab(ui.tab); onDraftChange();
   window.scrollTo(0, 0);
 }
 async function leaveForm() {
@@ -444,12 +613,17 @@ async function leaveForm() {
 }
 function errSlot(errBox, key) { const d = h('div', { class: 'err', 'data-err': key, hidden: true }); errBox[key] = d; return d; }
 function setErr(errBox, key, msg) { const d = errBox[key]; if (!d) return; d.textContent = msg || ''; d.hidden = !msg; }
+function pmButton(el, key, label) {
+  return h('button', { type: 'button', class: 'pm', 'aria-label': label + 'の符号を切り替え (＋/−)', 'data-pm': key, onclick: () => {
+    let v = String(el.value || '').trim(); if (v.startsWith('-')) v = v.slice(1); else v = '-' + (v || ''); el.value = v; draft[key] = v; onDraftChange(); el.focus(); } }, '±');
+}
 function buildField(f, errBox) {
   const wrap = h('div', { class: 'field' + (f.wide ? ' wide' : ''), 'data-field': f.key });
-  const lbl = (forId) => h(f.type === 'choice' || f.type === 'rom' ? 'div' : 'label', { class: f.type === 'choice' || f.type === 'rom' ? 'lbl' : null, for: forId },
-    f.label, f.required ? h('span', { class: 'req' }, '必須') : null);
+  const groupType = ['choice', 'rom', 'checks', 'computed'].includes(f.type);
+  const lbl = (forId) => h(groupType ? 'div' : 'label', { class: groupType ? 'lbl' : null, for: forId },
+    f.label, f.required ? h('span', { class: 'req' }, '必須') : null, f.note ? h('span', { class: 'lnote' }, f.note) : null);
   const id = 'f_' + f.key;
-  const bind = (el, key) => el.addEventListener('input', () => { draft[key] = el.value; });
+  const bind = (el, key) => { const fn = () => { draft[key] = el.value; onDraftChange(); }; el.addEventListener('input', fn); el.addEventListener('change', fn); };
   if (f.type === 'text' || f.type === 'suggest') {
     const el = h('input', { type: 'text', id, value: draft[f.key] || '', placeholder: f.placeholder, autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', list: f.type === 'suggest' ? 'dl_' + f.key : null });
     bind(el, f.key);
@@ -462,14 +636,22 @@ function buildField(f, errBox) {
     }
     wrap.append(errSlot(errBox, f.key));
   } else if (f.type === 'number') {
-    const el = h('input', { type: 'number', id, inputmode: 'numeric', min: f.min, max: f.max, step: '1', value: draft[f.key] != null ? draft[f.key] : '', placeholder: '', enterkeyhint: 'done' });
+    const val = draft[f.key] != null ? draft[f.key] : '';
+    const el = f.signed
+      ? h('input', { type: 'text', id, inputmode: 'decimal', value: val, autocomplete: 'off', enterkeyhint: 'done', placeholder: f.placeholder })
+      : h('input', { type: 'number', id, inputmode: f.decimal ? 'decimal' : 'numeric', min: f.min, max: f.max, step: f.decimal ? 'any' : '1', value: val, enterkeyhint: 'done', placeholder: f.placeholder });
     bind(el, f.key);
-    wrap.append(lbl(id), h('div', { class: 'inline' }, el, f.unit ? h('span', { class: 'unit' }, f.unit) : null), errSlot(errBox, f.key));
+    wrap.append(lbl(id), h('div', { class: 'inline' }, el, f.signed ? pmButton(el, f.key, f.label) : null, f.unit ? h('span', { class: 'unit' }, f.unit) : null), errSlot(errBox, f.key));
+  } else if (f.type === 'computed') {
+    const out = h('div', { class: 'computed', id, 'aria-live': 'polite' });
+    const upd = () => { const v = computeVal(draft, f); out.textContent = v == null ? '—' : String(v.toFixed(f.decimals || 1)); };
+    formHooks.push(upd);
+    wrap.append(lbl(null), h('div', { class: 'inline' }, out, f.unit ? h('span', { class: 'unit' }, f.unit) : null), f.hint ? h('div', { class: 'hint' }, f.hint) : null);
   } else if (f.type === 'date') {
-    const el = h('input', { type: 'date', id, value: draft[f.key] || '' }); bind(el, f.key); el.addEventListener('change', () => { draft[f.key] = el.value; });
+    const el = h('input', { type: 'date', id, value: draft[f.key] || '' }); bind(el, f.key);
     wrap.append(lbl(id), el);
   } else if (f.type === 'textarea') {
-    const el = h('textarea', { id, rows: '4', value: draft[f.key] || '' }); bind(el, f.key);
+    const el = h('textarea', { id, rows: '3', value: draft[f.key] || '', placeholder: f.placeholder }); bind(el, f.key);
     wrap.append(lbl(id), el);
   } else if (f.type === 'choice') {
     const seg = h('div', { class: 'seg', role: 'group', 'aria-label': f.label });
@@ -480,12 +662,31 @@ function buildField(f, errBox) {
       seg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === draft[f.key])));
       if (txt) txt.hidden = draft[f.key] !== f.textWhen;
     };
-    opts.forEach(o => seg.append(h('button', { type: 'button', 'data-v': o, 'aria-pressed': 'false', onclick: () => { draft[f.key] = draft[f.key] === o ? '' : o; refresh(); if (txt && !txt.hidden) txt.querySelector('input').focus(); } }, o)));
+    opts.forEach(o => {
+      const legacy = (f.legacy && f.legacy[o]) || (!f.options.includes(o) ? '旧データ' : null);
+      seg.append(h('button', { type: 'button', 'data-v': o, class: legacy ? 'legacy' : null, 'aria-pressed': 'false',
+        onclick: () => { draft[f.key] = draft[f.key] === o ? '' : o; refresh(); onDraftChange(); if (txt && !txt.hidden) txt.querySelector('input').focus(); } },
+        o, legacy ? h('span', { class: 'legtag' }, '（' + legacy + '）') : null));
+    });
     wrap.append(lbl(null), seg);
     if (f.textWhen) {
-      const inp = h('input', { type: 'text', 'data-text-for': f.key, placeholder: f.textPlaceholder || '', value: draft[f.key + '_text'] || '', autocomplete: 'off' });
-      inp.addEventListener('input', () => { draft[f.key + '_text'] = inp.value; });
-      txt = h('div', { class: 'subtext', hidden: true }, inp); wrap.append(txt);
+      const inp = h('input', { type: f.textType === 'date' ? 'date' : 'text', 'data-text-for': f.key, placeholder: f.textPlaceholder || '', value: draft[f.key + '_text'] || '', autocomplete: 'off', 'aria-label': f.label + ' ' + (f.textLabel || f.textPlaceholder || '') });
+      const fn = () => { draft[f.key + '_text'] = inp.value; onDraftChange(); }; inp.addEventListener('input', fn); inp.addEventListener('change', fn);
+      txt = h('div', { class: 'subtext', hidden: true }, f.textLabel ? h('div', { class: 'sublbl' }, f.textLabel) : null, inp); wrap.append(txt);
+    }
+    refresh();
+  } else if (f.type === 'checks') {
+    const seg = h('div', { class: 'seg checks', role: 'group', 'aria-label': f.label + '（複数選択可）' });
+    if (!Array.isArray(draft[f.key])) draft[f.key] = typeof draft[f.key] === 'string' && draft[f.key] ? draft[f.key].split(/[、,]/) : [];
+    const opts = f.options.slice(); draft[f.key].forEach(v => { if (!opts.includes(v)) opts.push(v); });
+    const refresh = () => seg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(draft[f.key].includes(b.dataset.v))));
+    opts.forEach(o => seg.append(h('button', { type: 'button', 'data-v': o, 'aria-pressed': 'false', onclick: () => {
+      const a = draft[f.key]; const i = a.indexOf(o); if (i >= 0) a.splice(i, 1); else a.push(o); refresh(); onDraftChange(); } }, o)));
+    wrap.append(lbl(null), seg);
+    if (f.otherText) {
+      const inp = h('input', { type: 'text', 'data-text-for': f.key, placeholder: f.otherPlaceholder || 'その他（自由記載）', value: draft[f.key + '_text'] || '', autocomplete: 'off', 'aria-label': f.label + ' その他' });
+      inp.addEventListener('input', () => { draft[f.key + '_text'] = inp.value; onDraftChange(); });
+      wrap.append(h('div', { class: 'subtext' }, inp));
     }
     refresh();
   } else if (f.type === 'rom') {
@@ -493,10 +694,8 @@ function buildField(f, errBox) {
     f.parts.forEach(p => {
       const el = h('input', { type: 'text', id: 'f_' + p.key, inputmode: 'decimal', value: draft[p.key] != null ? draft[p.key] : '', autocomplete: 'off', 'aria-label': f.label + ' ' + p.label, enterkeyhint: 'done' });
       bind(el, p.key);
-      const pm = h('button', { type: 'button', class: 'pm', 'aria-label': p.label + 'の符号を切り替え (＋/−)', 'data-pm': p.key, onclick: () => {
-        let v = String(el.value || '').trim(); if (v.startsWith('-')) v = v.slice(1); else v = '-' + (v || ''); el.value = v; draft[p.key] = v; el.focus(); } }, '±');
       row.append(h('div', null, h('div', { class: 'lbl', style: 'font-weight:600;font-size:14.5px;margin-bottom:4px' }, p.label, h('span', { class: 'unit' }, '(' + p.unit + ')')),
-        h('div', { class: 'romin' }, el, p.signed === false ? null : pm), errSlot(errBox, p.key)));
+        h('div', { class: 'romin' }, el, p.signed === false ? null : pmButton(el, p.key, p.label)), errSlot(errBox, p.key)));
     });
     wrap.append(lbl(null), row, f.parts.some(p => p.signed !== false) ? h('div', { class: 'hint' }, f.hint || '伸展制限・過伸展は「±」でマイナス表記（例: -5）') : null);
   }
@@ -507,6 +706,8 @@ async function saveForm(errBox) {
   Object.keys(errBox).forEach(k => setErr(errBox, k, errs[k]));
   const keys = Object.keys(errs);
   if (keys.length) {
+    const ef = FIELDS.find(f => f.key === keys[0] || (f.parts && f.parts.some(p => p.key === keys[0])));
+    if (ef && ef.tp) setTab(ef.tp);
     const first = document.querySelector('[data-err="' + keys[0] + '"]'); if (first) first.scrollIntoView({ block: 'center', behavior: 'smooth' });
     toast(errs[keys[0]], true); return;
   }
@@ -519,29 +720,35 @@ async function saveForm(errBox) {
   showList(); toast('保存しました');
 }
 
-const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 /* ---------------- Excel出力 ---------------- */
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+function exportColumns() {
+  const cols = [];
+  const num = v => (v == null || v === '' || Number.isNaN(Number(v))) ? null : { t: 'n', v: Number(v) };
+  const str = s => s ? { t: 's', v: s } : null;
+  FIELDS.forEach(f => {
+    const head = f.exportLabel || f.label;
+    if (f.type === 'rom') {
+      cols.push({ head, get: r => str(romText(r, f)) });
+      f.parts.forEach(p => cols.push({ head: p.exportHeader, get: r => num(r[p.key]) }));
+    } else if (f.type === 'number') cols.push({ head, get: r => num(r[f.key]) });
+    else if (f.type === 'computed') cols.push({ head, get: r => num(r[f.key] != null ? r[f.key] : computeVal(r, f)) });
+    else if (f.type === 'date') cols.push({ head, get: r => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(r[f.key] || ''); return m ? { t: 'n', v: Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000 + 25569, z: CONFIG.dateFormat } : null; } });
+    else cols.push({ head, get: r => { const s = dispVal(r, f.key); return f.numericExport && /^\d+(\.\d+)?$/.test(s) ? num(s) : str(s); } });
+  });
+  return cols;
+}
 function buildSheet() {
-  const fields = CONFIG.fields;
-  const extra = []; fields.filter(f => f.type === 'rom').forEach(f => f.parts.forEach(p => extra.push(p)));
-  const headers = fields.map(f => f.label).concat(extra.map(p => p.exportHeader));
+  const cols = exportColumns();
   const ws = {}; const enc = XLSX.utils.encode_cell;
   ws[enc({ r: 0, c: 0 })] = { t: 's', v: CONFIG.exportTitleCell };
-  headers.forEach((t, c) => { ws[enc({ r: 1, c })] = { t: 's', v: t }; });
-  const widths = headers.map(t => Math.max(8, t.length * 2.2 + 2));
+  cols.forEach((col, c) => { ws[enc({ r: 1, c })] = { t: 's', v: col.head }; });
+  const widths = cols.map(col => Math.max(8, col.head.length * 2 + 2));
   records.forEach((rec, i) => {
-    const r = i + 2; const cells = [];
-    fields.forEach(f => {
-      if (f.type === 'number') cells.push(rec[f.key] != null ? { t: 'n', v: rec[f.key] } : null);
-      else if (f.type === 'date') {
-        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(rec[f.key] || '');
-        cells.push(m ? { t: 'n', v: Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000 + 25569, z: CONFIG.dateFormat } : null);
-      } else { const s = dispVal(rec, f.key); cells.push(s ? { t: 's', v: s } : null); }
-    });
-    extra.forEach(p => cells.push(rec[p.key] != null ? { t: 'n', v: rec[p.key] } : null));
-    cells.forEach((cell, c) => { if (!cell) return; ws[enc({ r, c })] = cell; const len = String(cell.v).length * (cell.t === 's' ? 2.1 : 1) + 2; if (len > widths[c]) widths[c] = Math.min(len, 40); });
+    const r = i + 2;
+    cols.forEach((col, c) => { const cell = col.get(rec); if (!cell) return; ws[enc({ r, c })] = cell; const len = String(cell.v).length * (cell.t === 's' ? 2.1 : 1) + 2; if (len > widths[c]) widths[c] = Math.min(len, 40); });
   });
-  ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: records.length + 1, c: headers.length - 1 } });
+  ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: records.length + 1, c: cols.length - 1 } });
   ws['!cols'] = widths.map(w => ({ wch: w }));
   return ws;
 }
@@ -561,11 +768,11 @@ function exportXlsx() {
 /* ---------------- JSONバックアップ ---------------- */
 const BACKUP_ID = CONFIG.backupId;
 function exportJson() {
-  const payload = { app: BACKUP_ID, version: 1, exportedAt: nowIso(), count: records.length, records };
+  const payload = { app: BACKUP_ID, version: SCHEMA_V, exportedAt: nowIso(), count: records.length, records };
   const blob = new Blob([JSON.stringify(payload, null, 1)], { type: 'application/json' });
   saveFile(blob, CONFIG.filePrefix + '_backup_' + stamp() + '.json', 'application/json', CONFIG.filePrefix + ' バックアップ').then(res => {
     if (res === 'cancelled') return;   // キャンセル時は最終バックアップ時刻を更新しない
-    localStorage.setItem(CONFIG.lastBackupKey, nowIso()); const m = $id('backupmeta'); if (m) m.textContent = lastBackupText() + '　／　保存方式: ' + (Store.mode === 'idb' ? 'IndexedDB' : 'localStorage');
+    localStorage.setItem(CONFIG.lastBackupKey, nowIso()); const m = $id('backupmeta'); if (m) m.textContent = metaText();
     toast(res === 'shared' ? 'バックアップを共有しました（' + records.length + '件）' : 'バックアップを書き出しました（' + records.length + '件）');
   });
 }
@@ -574,12 +781,14 @@ async function onImportFile(ev) {
   let data;
   try { data = JSON.parse(await file.text()); } catch (e) { await alertDlg('読み込めませんでした。バックアップ(JSON)ファイルではないようです。'); return; }
   if (!data || data.app !== BACKUP_ID || !Array.isArray(data.records)) { await alertDlg('このアプリのバックアップファイルではありません。'); return; }
-  // 統合計画 (IDで照合。同じIDは更新日時が新しい方を採用)
+  // 統合計画 (IDで照合。同じIDは更新日時が新しい方を採用)。旧形式のデータは変換してから統合。
   const byPid = new Map(records.map(r => [normId(r.pid), r])); const usedUid = new Set(records.map(r => r.uid));
-  const plan = { add: [], upd: [], skip: 0, bad: 0 }; const seenIn = new Map();
+  const plan = { add: [], upd: [], skip: 0, bad: 0, migrated: 0 }; const seenIn = new Map();
   for (const raw of data.records) {
     if (!raw || !String(raw.pid || '').trim()) { plan.bad++; continue; }
-    const inc = normalize(raw); inc.createdAt = raw.createdAt || nowIso(); inc.updatedAt = raw.updatedAt || inc.createdAt;
+    if ((raw._v || 1) < SCHEMA_V) plan.migrated++;
+    const mig = migrate(raw);
+    const inc = normalize(mig); inc.createdAt = raw.createdAt || nowIso(); inc.updatedAt = raw.updatedAt || inc.createdAt;
     const k = normId(inc.pid); const prev = seenIn.get(k);
     if (prev && prev.updatedAt >= inc.updatedAt) { plan.skip++; continue; } seenIn.set(k, inc);
   }
@@ -589,7 +798,7 @@ async function onImportFile(ev) {
     else if ((inc.updatedAt || '') > (loc.updatedAt || '')) { inc.uid = loc.uid; inc.createdAt = loc.createdAt || inc.createdAt; plan.upd.push(inc); }
     else plan.skip++;
   }
-  const msg = 'ファイル内 ' + data.records.length + ' 件を統合します（IDで照合）。\n　新規追加: ' + plan.add.length + ' 件\n　更新（新しい方を採用）: ' + plan.upd.length + ' 件\n　変更なし/スキップ: ' + plan.skip + ' 件' + (plan.bad ? '\n　IDなしで無視: ' + plan.bad + ' 件' : '') + '\n\n実行しますか？';
+  const msg = 'ファイル内 ' + data.records.length + ' 件を統合します（IDで照合）。\n　新規追加: ' + plan.add.length + ' 件\n　更新（新しい方を採用）: ' + plan.upd.length + ' 件\n　変更なし/スキップ: ' + plan.skip + ' 件' + (plan.bad ? '\n　IDなしで無視: ' + plan.bad + ' 件' : '') + (plan.migrated ? '\n　※旧形式のデータ ' + plan.migrated + ' 件は新しい項目に変換します' : '') + '\n\n実行しますか？';
   if (!(await confirmDlg(msg, '統合する'))) return;
   try {
     const changed = plan.add.concat(plan.upd); const updMap = new Map(plan.upd.map(r => [r.uid, r]));
@@ -599,13 +808,29 @@ async function onImportFile(ev) {
   updateList(); toast('取り込み完了: 追加 ' + plan.add.length + ' / 更新 ' + plan.upd.length);
 }
 
-/* ---------------- 起動 ---------------- */
+/* ---------------- 起動 (旧形式データはここで変換して保存し直す) ---------------- */
+async function migrateStored(list) {
+  const old = list.filter(r => r && (r._v || 1) < SCHEMA_V);
+  if (!old.length) return list;
+  // 念のため変換前のデータを端末内に控えておく (初回のみ)
+  try { const k = CONFIG.lsKey + '_v1_backup'; if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ savedAt: nowIso(), records: old })); } catch (e) {}
+  const changed = [];
+  const next = list.map(r => {
+    if (!r || (r._v || 1) >= SCHEMA_V) return r;
+    const n = normalize(migrate(r)); n.uid = r.uid; n.createdAt = r.createdAt; n.updatedAt = r.updatedAt;
+    changed.push(n); return n;
+  });
+  try { await Store.persist(next, changed); } catch (e) {}
+  return next;
+}
 (async function init() {
   await Store.init();
   try { records = await Store.all(); } catch (e) { records = []; }
+  records = await migrateStored(records);
   if (navigator.storage && navigator.storage.persist) { try { navigator.storage.persist(); } catch (e) {} }
   showList();
 })();
+
 </script>
 <script>
 /* ---------------- PWA: Service Worker 登録と更新通知 ---------------- */
