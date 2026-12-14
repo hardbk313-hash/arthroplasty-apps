@@ -170,7 +170,7 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
    ===================================================================== */
 const CONFIG = {
   appTitle: 'TKA 患者データ',
-  appVersion: '2.1',
+  appVersion: '2.2',
   sheetName: 'TKA',
   exportTitleCell: 'TKA',
   dateFormat: 'yyyy/mm/dd',
@@ -206,6 +206,7 @@ const CONFIG = {
     { key: 'mpta', label: 'MPTA', type: 'number', section: '患者情報', unit: '°', decimal: true, signed: true },
     { key: 'pts', label: 'PTA（posterior tibial slope）', type: 'number', section: '患者情報', unit: '°', decimal: true, signed: true },
     { key: 'isr', label: 'Insall-Salvati ratio', type: 'number', section: '患者情報', decimal: true, min: 0, max: 5, placeholder: '例：1.05' },
+    { key: 'heberden', label: 'ヘバーデン結節', type: 'choice', section: '患者情報', options: ['なし', 'あり'] },
     { key: 'notes', label: 'その他特記事項', type: 'textarea', section: '患者情報', wide: true },
     // ---- 手術情報 ----
     { key: 'surgeryDate', label: '手術日', type: 'date', section: '手術情報' },

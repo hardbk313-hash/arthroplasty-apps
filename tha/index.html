@@ -170,7 +170,7 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
    ===================================================================== */
 const CONFIG = {
   appTitle: 'THA 患者データ',
-  appVersion: '2.1',
+  appVersion: '2.2',
   sheetName: 'THA',
   exportTitleCell: 'THA',
   dateFormat: 'yyyy/mm/dd',
@@ -204,6 +204,7 @@ const CONFIG = {
     { key: 'perthes', label: 'ペルテス様変形', type: 'choice', section: '患者情報', options: ['なし', 'あり'] },
     { key: 'menopause', label: '閉経時期', type: 'text', section: '患者情報', placeholder: '例：52歳' },
     { key: 'tilt', label: '骨盤傾斜', type: 'choice', section: '患者情報', options: ['前傾', '後傾', 'ノーマル'] },
+    { key: 'heberden', label: 'ヘバーデン結節', type: 'choice', section: '患者情報', options: ['なし', 'あり'] },
     { key: 'notes', label: 'その他特記事項', type: 'textarea', section: '患者情報', wide: true },
     // ---- 手術情報 ----
     { key: 'surgeryDate', label: '手術日', type: 'date', section: '手術情報' },
