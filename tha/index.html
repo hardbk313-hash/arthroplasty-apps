@@ -137,6 +137,10 @@ body{overscroll-behavior-y:none}
 .tptabs button{white-space:nowrap;font-size:13.5px}
 .tptabs .dot{position:absolute;top:6px;right:6px;margin:0}
 @media (min-width:600px){.tptabs button{font-size:16px}}
+/* 5つの評価タブ: iPhone幅でも1行に収める */
+.tptabs{grid-template-columns:repeat(5,1fr)}
+@media (max-width:599px){.tptabs{gap:3px;padding:3px}.tptabs button{font-size:13px;padding:0 1px;letter-spacing:-.2px}}
+@media (max-width:359px){.tptabs button{font-size:12px}}
 </style>
 </head>
 <body>
@@ -170,7 +174,7 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
    ===================================================================== */
 const CONFIG = {
   appTitle: 'THA 患者データ',
-  appVersion: '2.2',
+  appVersion: '2.3',
   sheetName: 'THA',
   exportTitleCell: 'THA',
   dateFormat: 'yyyy/mm/dd',
@@ -233,12 +237,13 @@ const CONFIG = {
     { key: 'pre', label: '術前',      prefix: '術前',  short: '術前' },
     { key: 'm3',  label: '術後3ヶ月', prefix: '3ヶ月', short: '3M' },
     { key: 'm6',  label: '術後6ヶ月', prefix: '6ヶ月', short: '6M' },
-    { key: 'y1',  label: '術後1年',   prefix: '1年',   short: '1Y' }
+    { key: 'y1',  label: '術後1年',   prefix: '1年',   short: '1Y' },
+    { key: 'y2',  label: '術後2年',   prefix: '2年',   short: '2Y' }
   ],
   evalFields: [
     { key: 'joa',  label: 'JOA score', exportLabel: 'JOA', type: 'number', unit: '点', min: 0, max: 100 },
     { key: 'jheq', label: 'JHEQ', exportLabel: 'JHEQ', type: 'number', unit: '点', min: 0, max: 84 },
-    { key: 'fjs', label: 'FJS-12', exportLabel: 'FJS-12', type: 'number', unit: '点', min: 0, max: 100, decimal: true, timepoints: ['m3', 'm6', 'y1'] },  // 術後のみ（術前は表示・出力しない）
+    { key: 'fjs', label: 'FJS-12', exportLabel: 'FJS-12', type: 'number', unit: '点', min: 0, max: 100, decimal: true, timepoints: ['m3', 'm6', 'y1', 'y2'] },  // 術後のみ（術前は表示・出力しない）
     { key: 'bmd',  label: '骨密度', type: 'text', wide: true, placeholder: '例: YAM 75% / T-score -2.1' },
     { key: 'rom',  label: '可動域', type: 'rom', wide: true, format: 'compact',
       parts: [
