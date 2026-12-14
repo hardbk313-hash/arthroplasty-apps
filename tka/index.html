@@ -170,7 +170,7 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
    ===================================================================== */
 const CONFIG = {
   appTitle: 'TKA 患者データ',
-  appVersion: '2.0',
+  appVersion: '2.1',
   sheetName: 'TKA',
   exportTitleCell: 'TKA',
   dateFormat: 'yyyy/mm/dd',
@@ -235,6 +235,7 @@ const CONFIG = {
   evalFields: [
     { key: 'joa',  label: 'JOA score', exportLabel: 'JOA', type: 'number', unit: '点', min: 0, max: 100 },
     { key: 'jkom', label: 'JKOM', exportLabel: 'JKOM', type: 'number', unit: '点', min: 0, max: 100 },
+    { key: 'fjs', label: 'FJS-12', exportLabel: 'FJS-12', type: 'number', unit: '点', min: 0, max: 100, decimal: true, timepoints: ['m3', 'm6', 'y1'] },  // 術後のみ（術前は表示・出力しない）
     { key: 'bmd',  label: '骨密度', type: 'text', wide: true, placeholder: '例: YAM 75% / T-score -2.1' },
     { key: 'rom',  label: '可動域', type: 'rom', wide: true,
       parts: [
@@ -274,6 +275,8 @@ const SCHEMA_V = 2;   // 保存データ形式のバージョン (v1 = 2026/12 �
 const FIELDS = (function expand() {
   const out = CONFIG.fields.slice();
   CONFIG.timepoints.forEach(tp => CONFIG.evalFields.forEach(ef => {
+    // 評価項目に timepoints: ['m3', ...] を書くと、その時期だけに表示されます（省略時は全時期）。
+    if (Array.isArray(ef.timepoints) && !ef.timepoints.includes(tp.key)) return;
     const f = Object.assign({}, ef, { key: tp.key + '_' + ef.key, baseKey: ef.key, tp: tp.key, section: CONFIG.evalSection,
       exportLabel: tp.prefix + '_' + (ef.exportLabel || ef.label) });
     if (ef.parts) f.parts = ef.parts.map(p => Object.assign({}, p, { key: tp.key + '_' + p.key, exportHeader: tp.prefix + '_' + p.exportHeader }));
