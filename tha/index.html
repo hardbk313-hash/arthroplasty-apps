@@ -141,6 +141,8 @@ body{overscroll-behavior-y:none}
 .tptabs{grid-template-columns:repeat(5,1fr)}
 @media (max-width:599px){.tptabs{gap:3px;padding:3px}.tptabs button{font-size:13px;padding:0 1px;letter-spacing:-.2px}}
 @media (max-width:359px){.tptabs button{font-size:12px}}
+/* 6つの評価タブ */
+.tptabs{grid-template-columns:repeat(6,1fr)}
 </style>
 </head>
 <body>
@@ -174,7 +176,7 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
    ===================================================================== */
 const CONFIG = {
   appTitle: 'THA 患者データ',
-  appVersion: '2.3',
+  appVersion: '2.4',
   sheetName: 'THA',
   exportTitleCell: 'THA',
   dateFormat: 'yyyy/mm/dd',
@@ -234,16 +236,17 @@ const CONFIG = {
       options: ['セラミック', 'メタル(CoCr)', 'オキシニウム', 'その他'], textWhen: 'その他', textMode: 'replace', textPlaceholder: '骨頭材質を入力' }
   ],
   timepoints: [
-    { key: 'pre', label: '術前',      prefix: '術前',  short: '術前' },
-    { key: 'm3',  label: '術後3ヶ月', prefix: '3ヶ月', short: '3M' },
-    { key: 'm6',  label: '術後6ヶ月', prefix: '6ヶ月', short: '6M' },
-    { key: 'y1',  label: '術後1年',   prefix: '1年',   short: '1Y' },
-    { key: 'y2',  label: '術後2年',   prefix: '2年',   short: '2Y' }
+    { key: 'pre', label: '術前', tab: '術前',      prefix: '術前',  short: '術前' },
+    { key: 'w6',  label: '術後6週', tab: '6週',   prefix: '6週',   short: '6W' },
+    { key: 'm3',  label: '術後3ヶ月', tab: '3ヶ月', prefix: '3ヶ月', short: '3M' },
+    { key: 'm6',  label: '術後6ヶ月', tab: '6ヶ月', prefix: '6ヶ月', short: '6M' },
+    { key: 'y1',  label: '術後1年', tab: '1年',   prefix: '1年',   short: '1Y' },
+    { key: 'y2',  label: '術後2年', tab: '2年',   prefix: '2年',   short: '2Y' }
   ],
   evalFields: [
     { key: 'joa',  label: 'JOA score', exportLabel: 'JOA', type: 'number', unit: '点', min: 0, max: 100 },
     { key: 'jheq', label: 'JHEQ', exportLabel: 'JHEQ', type: 'number', unit: '点', min: 0, max: 84 },
-    { key: 'fjs', label: 'FJS-12', exportLabel: 'FJS-12', type: 'number', unit: '点', min: 0, max: 100, decimal: true, timepoints: ['m3', 'm6', 'y1', 'y2'] },  // 術後のみ（術前は表示・出力しない）
+    { key: 'fjs', label: 'FJS-12', exportLabel: 'FJS-12', type: 'number', unit: '点', min: 0, max: 100, decimal: true, timepoints: ['w6', 'm3', 'm6', 'y1', 'y2'] },  // 術後のみ（術前は表示・出力しない）
     { key: 'bmd',  label: '骨密度', type: 'text', wide: true, placeholder: '例: YAM 75% / T-score -2.1' },
     { key: 'rom',  label: '可動域', type: 'rom', wide: true, format: 'compact',
       parts: [
@@ -254,6 +257,8 @@ const CONFIG = {
         { key: 'romER',   label: '外旋', unit: '°', exportHeader: '可動域_外旋', signed: false },
         { key: 'romIR',   label: '内旋', unit: '°', exportHeader: '可動域_内旋', signed: false }
       ] },
+    { key: 'tug', label: 'TUG', type: 'number', unit: '秒', min: 0, max: 300, decimal: true },
+    { key: 'aid', label: '歩行補助具', type: 'choice', wide: true, options: ['なし', 'T字杖', 'ロフストランド杖', '歩行器', '車椅子', 'その他'], textWhen: 'その他', textMode: 'append', textPlaceholder: '歩行補助具の内容' },
     { key: 'comp', label: '合併症', type: 'choice', wide: true, options: ['なし', 'あり'], textWhen: 'あり', textMode: 'append', textPlaceholder: '合併症の内容' },
     { key: 'revision', label: '再置換', type: 'choice', wide: true, options: ['なし', 'あり'], textWhen: 'あり', textMode: 'append', textType: 'date', textLabel: '再置換日' }
   ],
@@ -598,7 +603,7 @@ function showForm(uid) {
     if (sec !== CONFIG.evalSection) return h('div', { class: 'card', 'data-section': sec }, h('h2', null, sec),
       h('div', { class: 'grid2' }, FIELDS.filter(f => f.section === sec && !f.tp).map(f => buildField(f, errBox))));
     const tabs = h('div', { class: 'tptabs', role: 'tablist', 'aria-label': '評価時期' }, CONFIG.timepoints.map(tp =>
-      h('button', { type: 'button', role: 'tab', 'data-tab': tp.key, id: 'tab_' + tp.key, 'aria-selected': 'false', onclick: () => setTab(tp.key) }, tp.label, h('span', { class: 'dot', 'data-dot': tp.key }))));
+      h('button', { type: 'button', role: 'tab', 'data-tab': tp.key, id: 'tab_' + tp.key, 'aria-selected': 'false', onclick: () => setTab(tp.key), title: tp.label, 'aria-label': tp.label }, tp.tab || tp.label, h('span', { class: 'dot', 'data-dot': tp.key }))));
     const panels = CONFIG.timepoints.map(tp => h('div', { class: 'grid2 tppanel', role: 'tabpanel', 'data-tp-panel': tp.key, hidden: true },
       FIELDS.filter(f => f.tp === tp.key).map(f => buildField(f, errBox))));
     formHooks.push(() => CONFIG.timepoints.forEach(tp => { const d = document.querySelector('[data-dot="' + tp.key + '"]'); if (d) d.classList.toggle('on', hasTpData(normalize(draft), tp.key)); }));
