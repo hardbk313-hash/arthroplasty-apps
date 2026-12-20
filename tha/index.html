@@ -174,6 +174,9 @@ body{overscroll-behavior-y:none}
 .grid2.patient .field.half .unit{margin-left:5px;font-size:13px}
 .grid2.patient .field.half .computed{min-width:0;flex:1;padding:0 10px}
 @media (min-width:600px){.grid2.patient{gap:0 16px}}
+
+/* プルダウン + その他 (v2.12) */
+.selother{margin-top:8px}
 </style>
 </head>
 <body>
@@ -207,7 +210,7 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
    ===================================================================== */
 const CONFIG = {
   appTitle: 'THA 患者データ',
-  appVersion: '2.11',
+  appVersion: '2.12',
   sheetName: 'THA',
   exportTitleCell: 'THA',
   dateFormat: 'yyyy/mm/dd',
@@ -222,6 +225,7 @@ const CONFIG = {
     // ---- 患者情報 ----
     { key: 'pid', label: 'ID', type: 'text', section: '患者情報', required: true, placeholder: '患者ID（重複不可）' },
     { key: 'sex', label: '性別', type: 'choice', section: '患者情報', options: ['男', '女'] },
+    { key: 'dob', label: '生年月日', type: 'date', section: '患者情報' },
     { key: 'age', label: '年齢', type: 'number', section: '患者情報', unit: '歳', min: 0, max: 130 },
     { key: 'dx', label: '診断名', type: 'choice', section: '患者情報', wide: true,
       options: ['変形性股関節症', '大腿骨頭壊死症', '関節リウマチ', '大腿骨頸部骨折', '急速破壊型股関節症', 'その他'],
@@ -285,8 +289,8 @@ const CONFIG = {
       textWhen: 'その他', textMode: 'replace', textPlaceholder: 'アプローチを入力' },
     { key: 'navigation', label: 'ナビゲーション使用', type: 'choice', section: '手術情報', wide: true,
       options: ['なし', 'あり'], textWhen: 'あり', textMode: 'append', textPlaceholder: '種類（任意）例: ナビ・ロボット名' },
-    { key: 'stem', label: '使用インプラント（ステム）', type: 'suggest', section: '手術情報', placeholder: '過去の入力が候補に出ます' },
-    { key: 'cup', label: '使用インプラント（カップ）', type: 'suggest', section: '手術情報', placeholder: '過去の入力が候補に出ます' },
+    { key: 'stem', label: '使用インプラント（ステム）', type: 'select', section: '手術情報', options: ['テーパーロック', 'マイクロプラスティ', 'Cステム', 'SROM'] },
+    { key: 'cup', label: '使用インプラント（カップ）', type: 'select', section: '手術情報', options: ['G7'] },
     { key: 'cementFemur', label: 'セメント使用（大腿骨）', type: 'choice', section: '手術情報', options: ['あり', 'なし'] },
     { key: 'cementAcetab', label: 'セメント使用（臼蓋）', type: 'choice', section: '手術情報', options: ['あり', 'なし'] },
     { key: 'insert', label: 'インサート種類', type: 'choice', section: '手術情報', wide: true,
@@ -296,6 +300,8 @@ const CONFIG = {
       options: ['22', '26', '28', '32', '36', '40', 'その他'], textWhen: 'その他', textMode: 'replace', textPlaceholder: '骨頭径（mm）を入力', numericExport: true },
     { key: 'headMat', label: '骨頭材質', type: 'choice', section: '手術情報', wide: true,
       options: ['セラミック', 'メタル(CoCr)', 'オキシニウム', 'その他'], textWhen: 'その他', textMode: 'replace', textPlaceholder: '骨頭材質を入力' },
+    { key: 'los', label: '入院期間', type: 'number', section: '手術情報', unit: '日', min: 0, integer: true },
+    { key: 'transfer', label: '転院の有無', type: 'choice', section: '手術情報', options: ['なし', 'あり'] },
   ],
   timepoints: [
     { key: 'pre', label: '術前', tab: '術前',      prefix: '術前',  short: '術前' },
@@ -553,6 +559,7 @@ function validate(d, uid) {
       const raw = d[p.key]; if (raw == null || String(raw).trim() === '') return;
       const n = parseNum(raw);
       if (Number.isNaN(n)) errs[p.key] = '数値で入力してください';
+      else if (p.integer && !Number.isInteger(n)) errs[p.key] = '整数で入力してください';
       else {
         const lo = p.min != null ? p.min : (f.type === 'nums' && !p.rowLabel ? f.min : null), hi = p.max != null ? p.max : (f.type === 'nums' && !p.rowLabel ? f.max : null);
         if ((f.type === 'number' || f.type === 'nums') && ((lo != null && n < lo) || (hi != null && n > hi))) errs[p.key] = lo != null && hi != null ? lo + '〜' + hi + 'の範囲で入力してください' : (lo != null ? lo + '以上で入力してください' : hi + '以下で入力してください');
@@ -827,6 +834,24 @@ function buildField(f, errBox) {
     const upd = () => { out.textContent = fmtComputed(computeVal(draft, f), f); if (note) { const lg = corrCaIsLegacy(draft, f); note.hidden = !lg; note.textContent = lg ? '旧データ（手入力の補正Ca）' : ''; } };
     formHooks.push(upd);
     [lbl(null), h('div', { class: 'inline' }, out, f.unit ? h('span', { class: 'unit' }, f.unit) : null), note, f.hint ? h('div', { class: 'hint' }, f.hint) : null].forEach(x => { if (x) wrap.append(x); });
+  } else if (f.type === 'select') {
+    // プルダウン (v2.12〜)。プリセット + 「その他」(自由記載)。値は従来どおり同じキーに文字列で保存する。
+    const cur = draft[f.key] != null ? String(draft[f.key]) : '';
+    const isPreset = f.options.includes(cur);
+    const sel = h('select', { id, 'aria-label': f.label },
+      h('option', { value: '' }, '選択してください'),
+      f.options.map(o => h('option', { value: o }, o)),
+      h('option', { value: '__other__' }, 'その他'));
+    sel.value = cur === '' ? '' : (isPreset ? cur : '__other__');
+    const txt = h('input', { type: 'text', 'data-text-for': f.key, value: cur !== '' && !isPreset ? cur : '', placeholder: f.otherPlaceholder || 'その他（自由記載）', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': f.label + ' その他' });
+    const txtWrap = h('div', { class: 'selother', hidden: sel.value !== '__other__' }, txt);
+    sel.addEventListener('change', () => {
+      if (sel.value === '__other__') { txtWrap.hidden = false; draft[f.key] = txt.value; txt.focus(); }
+      else { txtWrap.hidden = true; draft[f.key] = sel.value; }
+      onDraftChange();
+    });
+    txt.addEventListener('input', () => { if (sel.value === '__other__') { draft[f.key] = txt.value; onDraftChange(); } });
+    wrap.append(lbl(id), sel, txtWrap, errSlot(errBox, f.key));
   } else if (f.type === 'date') {
     const el = h('input', { type: 'date', id, value: draft[f.key] || '' }); bind(el, f.key);
     wrap.append(lbl(id), el);
