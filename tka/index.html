@@ -153,6 +153,16 @@ body{overscroll-behavior-y:none}
 .legacynote{margin-top:8px;padding:8px 10px;border:1px dashed #d08a00;border-radius:8px;background:#fff8ea;color:#7a5200;font-size:14px;white-space:pre-wrap;word-break:break-all}
 @media (max-width:359px){.numsrow{gap:6px}.numlbl{font-size:13px}}
 @media (max-width:339px){.numsrow{grid-template-columns:1fr!important}.numsrow .numcell{display:grid;grid-template-columns:6.5em 1fr;align-items:center;gap:8px}.numsrow .numlbl{margin:0}.numsrow .err{grid-column:2}}
+
+/* 骨密度 v2.6: 部位 × YAM(%) / T-score */
+.bmdgrid{display:grid;grid-template-columns:5.2em minmax(0,1fr) minmax(0,1fr);gap:8px 8px;align-items:center}
+.bmdsite{font-weight:600;font-size:15px;white-space:nowrap}
+.bmdhead{font-weight:600;font-size:14px;color:var(--muted);text-align:center}
+.bmdcell .romin input{min-width:0;width:100%;padding-left:8px;padding-right:6px}
+.bmdcell .romin{gap:4px}
+.bmdcell .pm{flex:0 0 36px;min-width:36px;padding:0;font-size:18px}
+.bmdunit{flex:0 0 36px;text-align:center;color:var(--muted);font-size:15px}
+@media (max-width:359px){.bmdgrid{grid-template-columns:4.6em minmax(0,1fr) minmax(0,1fr);gap:6px}.bmdsite{font-size:14px}}
 </style>
 </head>
 <body>
@@ -186,7 +196,7 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
    ===================================================================== */
 const CONFIG = {
   appTitle: 'TKA 患者データ',
-  appVersion: '2.5',
+  appVersion: '2.6',
   sheetName: 'TKA',
   exportTitleCell: 'TKA',
   dateFormat: 'yyyy/mm/dd',
@@ -241,6 +251,7 @@ const CONFIG = {
     { key: 'insert', label: 'インサート種類', type: 'choice', section: '手術情報', wide: true,
       options: ['CR', 'PS', 'CS', 'MP', 'BCS', 'その他'], textWhen: 'その他', textMode: 'replace', textPlaceholder: 'インサート種類を入力' },
     { key: 'patella', label: '膝蓋骨置換', type: 'choice', section: '手術情報', options: ['あり', 'なし'] },
+    { key: 'dvt', label: '下肢エコー', type: 'choice', section: '手術情報', wide: true, options: ['DVTなし', '遠位型DVTあり', '近位型DVTあり'] },
     { key: 'surgOther', label: 'その他（自由記載）', type: 'textarea', section: '手術情報', wide: true }
   ],
   timepoints: [
@@ -255,13 +266,19 @@ const CONFIG = {
     { key: 'joa',  label: 'JOA score', exportLabel: 'JOA', type: 'number', unit: '点', min: 0, max: 100 },
     { key: 'jkom', label: 'JKOM', exportLabel: 'JKOM', type: 'number', unit: '点', min: 0, max: 100 },
     { key: 'fjs', label: 'FJS-12', exportLabel: 'FJS-12', type: 'number', unit: '点', min: 0, max: 100, decimal: true, timepoints: ['w6', 'm3', 'm6', 'y1', 'y2'] },  // 術後のみ（術前は表示・出力しない）
-    // 骨密度: 腰椎・右股関節・左股関節の3つの数値 (v2.5〜)。旧「骨密度」(自由記載1欄) の値は <時期>_bmdLegacy に残して表示します。
-    { key: 'bmd', label: '骨密度', type: 'nums', wide: true, signed: true, hint: 'T-score などマイナスの値は「±」で入力できます',
-      parts: [
-        { key: 'bmdLs',   label: '腰椎',     exportHeader: '骨密度(腰椎)' },
-        { key: 'bmdHipR', label: '右股関節', exportHeader: '骨密度(右股関節)' },
-        { key: 'bmdHipL', label: '左股関節', exportHeader: '骨密度(左股関節)' }
+    // 骨密度: 腰椎・右股関節・左股関節 × YAM(%)・T-score (v2.6〜)。
+    // 旧データ (〜v2.4 の自由記載1欄、v2.5 の部位ごとの1つの数値) は <時期>_bmdLegacy に残して表示します。
+    { key: 'bmd', label: '骨密度', type: 'nums', wide: true, hint: 'T-score のマイナスは「±」で入力できます',
+      rows: [
+        { label: '腰椎',     parts: [ { key: 'bmdLsYam',   label: 'YAM', unit: '%', min: 0, max: 200, exportHeader: '骨密度_腰椎_YAM(%)' },
+                                      { key: 'bmdLsT',     label: 'T-score', signed: true, exportHeader: '骨密度_腰椎_T-score' } ] },
+        { label: '右股関節', parts: [ { key: 'bmdHipRYam', label: 'YAM', unit: '%', min: 0, max: 200, exportHeader: '骨密度_右股関節_YAM(%)' },
+                                      { key: 'bmdHipRT',   label: 'T-score', signed: true, exportHeader: '骨密度_右股関節_T-score' } ] },
+        { label: '左股関節', parts: [ { key: 'bmdHipLYam', label: 'YAM', unit: '%', min: 0, max: 200, exportHeader: '骨密度_左股関節_YAM(%)' },
+                                      { key: 'bmdHipLT',   label: 'T-score', signed: true, exportHeader: '骨密度_左股関節_T-score' } ] }
       ],
+      // v2.5 の部位ごとの1つの数値 (YAMかT-scoreか不明) → 旧データへ
+      legacySites: [ { key: 'bmdLs', label: '腰椎' }, { key: 'bmdHipR', label: '右股関節' }, { key: 'bmdHipL', label: '左股関節' } ],
       legacy: { key: 'bmdLegacy', label: '旧データ（骨密度）', exportHeader: '骨密度(旧データ)' } },
     { key: 'rom',  label: '可動域', type: 'rom', wide: true,
       parts: [
@@ -308,6 +325,11 @@ const FIELDS = (function expand() {
     const f = Object.assign({}, ef, { key: tp.key + '_' + ef.key, baseKey: ef.key, tp: tp.key, section: CONFIG.evalSection,
       exportLabel: tp.prefix + '_' + (ef.exportLabel || ef.label) });
     if (ef.parts) f.parts = ef.parts.map(p => Object.assign({}, p, { key: tp.key + '_' + p.key, exportHeader: tp.prefix + '_' + p.exportHeader }));
+    if (ef.rows) {   // 行 (部位) × 列 (YAM / T-score)
+      f.rows = ef.rows.map(rw => Object.assign({}, rw, { parts: rw.parts.map(p => Object.assign({}, p, { key: tp.key + '_' + p.key, rowLabel: rw.label, exportHeader: tp.prefix + '_' + p.exportHeader })) }));
+      f.parts = [].concat(...f.rows.map(rw => rw.parts));
+    }
+    if (ef.legacySites) f.legacySites = ef.legacySites.map(s => Object.assign({}, s, { key: tp.key + '_' + s.key }));
     if (ef.legacy) f.legacy = Object.assign({}, ef.legacy, { key: tp.key + '_' + ef.legacy.key, exportHeader: tp.prefix + '_' + ef.legacy.exportHeader });
     out.push(f);
   }));
@@ -387,7 +409,7 @@ function romText(rec, f) {
 function dispVal(rec, key) {
   const f = F(key); if (!f) return '';
   if (f.type === 'rom') return romText(rec, f);
-  if (f.type === 'nums') { const t = f.parts.filter(p => !isEmpty(rec[p.key])).map(p => p.label + ' ' + rec[p.key]); if (f.legacy && !isEmpty(rec[f.legacy.key])) t.push(f.legacy.label + ': ' + rec[f.legacy.key]); return t.join(' / '); }
+  if (f.type === 'nums') { const t = f.parts.filter(p => !isEmpty(rec[p.key])).map(p => (p.rowLabel ? p.rowLabel + ' ' : '') + p.label + ' ' + rec[p.key]); if (f.legacy && !isEmpty(rec[f.legacy.key])) t.push(f.legacy.label + ': ' + rec[f.legacy.key]); return t.join(' / '); }
   if (f.type === 'checks') {
     const arr = Array.isArray(rec[key]) ? rec[key] : []; const t = String(rec[key + '_text'] || '').trim();
     return arr.concat(t ? [t] : []).join('、');
@@ -437,7 +459,10 @@ function validate(d, uid) {
       const raw = d[p.key]; if (raw == null || String(raw).trim() === '') return;
       const n = parseNum(raw);
       if (Number.isNaN(n)) errs[p.key] = '数値で入力してください';
-      else if ((f.type === 'number' || f.type === 'nums') && ((f.min != null && n < f.min) || (f.max != null && n > f.max))) errs[p.key] = f.min + '〜' + f.max + 'の範囲で入力してください';
+      else {
+        const lo = p.min != null ? p.min : (f.type === 'nums' && !p.rowLabel ? f.min : null), hi = p.max != null ? p.max : (f.type === 'nums' && !p.rowLabel ? f.max : null);
+        if ((f.type === 'number' || f.type === 'nums') && ((lo != null && n < lo) || (hi != null && n > hi))) errs[p.key] = lo != null && hi != null ? lo + '〜' + hi + 'の範囲で入力してください' : (lo != null ? lo + '以上で入力してください' : hi + '以下で入力してください');
+      }
     });
   }
   return errs;
@@ -456,7 +481,9 @@ function tpBadges(rec) {
 // 旧データの値は捨てずに新しい項目へ移す。JSON読み込み時も同じ変換を通す。
 // 旧「骨密度」(自由記載1欄, 〜v2.4) → 部位が分からないので <時期>_bmdLegacy にそのまま残す (部位へは振り分けない)
 const BMD_TPS = CONFIG.timepoints.map(tp => tp.key);
-function hasLegacyBmd(r) { return !!r && typeof r === 'object' && BMD_TPS.some(tp => tp + '_bmd' in r); }
+const BMD_FIELDS = CONFIG.evalFields.filter(f => f.legacySites);
+function hasLegacyBmd(r) { return !!r && typeof r === 'object' && (BMD_TPS.some(tp => tp + '_bmd' in r) || BMD_FIELDS.some(f => BMD_TPS.some(tp => f.legacySites.some(s => tp + '_' + s.key in r)))); }
+function hasV25Bmd(r) { return !!r && typeof r === 'object' && BMD_FIELDS.some(f => BMD_TPS.some(tp => f.legacySites.some(s => tp + '_' + s.key in r))); }
 function migrateBmd(r) {
   BMD_TPS.forEach(tp => {
     const k = tp + '_bmd', lk = tp + '_bmdLegacy';
@@ -465,6 +492,15 @@ function migrateBmd(r) {
     if (!isEmpty(v) && isEmpty(r[lk])) r[lk] = String(v).trim();
     delete r[k];
   });
+  // v2.5: 部位ごとの1つの数値 → 「腰椎: … / 右股関節: …」として旧データへ追記 (YAM / T-score の別は推測しない)
+  BMD_FIELDS.forEach(f => BMD_TPS.forEach(tp => {
+    const sites = f.legacySites.filter(s => tp + '_' + s.key in r);
+    if (!sites.length) return;
+    const txt = sites.filter(s => !isEmpty(r[tp + '_' + s.key])).map(s => s.label + ': ' + String(r[tp + '_' + s.key]).trim()).join(' / ');
+    const lk = tp + '_' + f.legacy.key;
+    if (txt) r[lk] = isEmpty(r[lk]) ? txt : String(r[lk]).trim() + ' / ' + txt;
+    sites.forEach(s => delete r[tp + '_' + s.key]);
+  }));
   return r;
 }
 function migrate(raw) {
@@ -739,15 +775,30 @@ function buildField(f, errBox) {
     }
     refresh();
   } else if (f.type === 'nums') {
-    const row = h('div', { class: 'numsrow', style: 'grid-template-columns:repeat(' + f.parts.length + ',minmax(0,1fr))' });
-    f.parts.forEach(p => {
-      const el = h('input', { type: 'text', id: 'f_' + p.key, inputmode: 'decimal', value: draft[p.key] != null ? draft[p.key] : '', autocomplete: 'off', 'aria-label': f.label + ' ' + p.label, enterkeyhint: 'done' });
-      bind(el, p.key);
-      row.append(h('div', { class: 'numcell' }, h('div', { class: 'lbl numlbl' }, p.label),
-        h('div', { class: 'romin' }, el, f.signed ? pmButton(el, p.key, f.label + ' ' + p.label) : null), errSlot(errBox, p.key)));
-    });
+    const numInput = (p, aria) => { const el = h('input', { type: 'text', id: 'f_' + p.key, inputmode: 'decimal', value: draft[p.key] != null ? draft[p.key] : '', autocomplete: 'off', 'aria-label': aria, enterkeyhint: 'done' }); bind(el, p.key); return el; };
     const legacy = f.legacy && !isEmpty(draft[f.legacy.key]) ? h('div', { class: 'legacynote', 'data-legacy': f.legacy.key }, f.legacy.label + '：' + draft[f.legacy.key]) : null;
-    wrap.append(lbl(null), row); if (f.hint) wrap.append(h('div', { class: 'hint' }, f.hint)); if (legacy) wrap.append(legacy);
+    if (f.rows) {
+      const grid = h('div', { class: 'bmdgrid' });
+      const heads = f.rows[0].parts;
+      grid.append(h('div', { class: 'bmdsite' }), ...heads.map(p => h('div', { class: 'bmdhead' }, p.label, p.unit ? h('span', { class: 'unit' }, ' (' + p.unit + ')') : null)));
+      f.rows.forEach(rw => {
+        grid.append(h('div', { class: 'bmdsite' }, rw.label));
+        rw.parts.forEach(p => {
+          const el = numInput(p, f.label + ' ' + rw.label + ' ' + p.label + (p.unit ? ' (' + p.unit + ')' : ''));
+          grid.append(h('div', { class: 'bmdcell' }, h('div', { class: 'romin' }, el, p.signed ? pmButton(el, p.key, f.label + ' ' + rw.label + ' ' + p.label) : (p.unit ? h('span', { class: 'bmdunit', 'aria-hidden': 'true' }, p.unit) : null)), errSlot(errBox, p.key)));
+        });
+      });
+      wrap.append(lbl(null), grid);
+    } else {
+      const row = h('div', { class: 'numsrow', style: 'grid-template-columns:repeat(' + f.parts.length + ',minmax(0,1fr))' });
+      f.parts.forEach(p => {
+        const el = numInput(p, f.label + ' ' + p.label);
+        row.append(h('div', { class: 'numcell' }, h('div', { class: 'lbl numlbl' }, p.label),
+          h('div', { class: 'romin' }, el, f.signed ? pmButton(el, p.key, f.label + ' ' + p.label) : null), errSlot(errBox, p.key)));
+      });
+      wrap.append(lbl(null), row);
+    }
+    if (f.hint) wrap.append(h('div', { class: 'hint' }, f.hint)); if (legacy) wrap.append(legacy);
   } else if (f.type === 'rom') {
     const row = h('div', { class: 'romrow' });
     f.parts.forEach(p => {
@@ -874,8 +925,9 @@ async function onImportFile(ev) {
 async function migrateStored(list) {
   const old = list.filter(r => r && ((r._v || 1) < SCHEMA_V || hasLegacyBmd(r)));
   if (!old.length) return list;
-  // 念のため変換前のデータを端末内に控えておく (初回のみ)
-  try { const k = CONFIG.lsKey + (old.some(r => (r._v || 1) < SCHEMA_V) ? '_v1_backup' : '_v24_bmd_backup'); if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ savedAt: nowIso(), records: old })); } catch (e) {}
+  // 念のため変換前のデータを端末内に控えておく (初回のみ)。v2.5→v2.6 の変換は別のキーに控える。
+  const bkSuffix = old.some(r => (r._v || 1) < SCHEMA_V) ? '_v1_backup' : (old.some(hasV25Bmd) ? '_v25_bmd_backup' : '_v24_bmd_backup');
+  try { const k = CONFIG.lsKey + bkSuffix; if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ savedAt: nowIso(), records: old })); } catch (e) {}
   const changed = [];
   const next = list.map(r => {
     if (!r || ((r._v || 1) >= SCHEMA_V && !hasLegacyBmd(r))) return r;
