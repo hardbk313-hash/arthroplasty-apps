@@ -143,6 +143,16 @@ body{overscroll-behavior-y:none}
 @media (max-width:359px){.tptabs button{font-size:12px}}
 /* 6つの評価タブ */
 .tptabs{grid-template-columns:repeat(6,1fr)}
+
+/* 骨密度 (腰椎・右股関節・左股関節) */
+.numsrow{display:grid;gap:8px}
+.numlbl{font-weight:600;font-size:14px;margin-bottom:4px;white-space:nowrap}
+.numsrow .romin input{min-width:0;width:100%;padding-left:8px;padding-right:6px}
+.numsrow .pm{flex:0 0 30px;min-width:30px;padding:0;font-size:18px}
+.numsrow .romin{gap:4px}
+.legacynote{margin-top:8px;padding:8px 10px;border:1px dashed #d08a00;border-radius:8px;background:#fff8ea;color:#7a5200;font-size:14px;white-space:pre-wrap;word-break:break-all}
+@media (max-width:359px){.numsrow{gap:6px}.numlbl{font-size:13px}}
+@media (max-width:339px){.numsrow{grid-template-columns:1fr!important}.numsrow .numcell{display:grid;grid-template-columns:6.5em 1fr;align-items:center;gap:8px}.numsrow .numlbl{margin:0}.numsrow .err{grid-column:2}}
 </style>
 </head>
 <body>
@@ -176,7 +186,7 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
    ===================================================================== */
 const CONFIG = {
   appTitle: 'THA 患者データ',
-  appVersion: '2.4',
+  appVersion: '2.5',
   sheetName: 'THA',
   exportTitleCell: 'THA',
   dateFormat: 'yyyy/mm/dd',
@@ -247,7 +257,14 @@ const CONFIG = {
     { key: 'joa',  label: 'JOA score', exportLabel: 'JOA', type: 'number', unit: '点', min: 0, max: 100 },
     { key: 'jheq', label: 'JHEQ', exportLabel: 'JHEQ', type: 'number', unit: '点', min: 0, max: 84 },
     { key: 'fjs', label: 'FJS-12', exportLabel: 'FJS-12', type: 'number', unit: '点', min: 0, max: 100, decimal: true, timepoints: ['w6', 'm3', 'm6', 'y1', 'y2'] },  // 術後のみ（術前は表示・出力しない）
-    { key: 'bmd',  label: '骨密度', type: 'text', wide: true, placeholder: '例: YAM 75% / T-score -2.1' },
+    // 骨密度: 腰椎・右股関節・左股関節の3つの数値 (v2.5〜)。旧「骨密度」(自由記載1欄) の値は <時期>_bmdLegacy に残して表示します。
+    { key: 'bmd', label: '骨密度', type: 'nums', wide: true, signed: true, hint: 'T-score などマイナスの値は「±」で入力できます',
+      parts: [
+        { key: 'bmdLs',   label: '腰椎',     exportHeader: '骨密度(腰椎)' },
+        { key: 'bmdHipR', label: '右股関節', exportHeader: '骨密度(右股関節)' },
+        { key: 'bmdHipL', label: '左股関節', exportHeader: '骨密度(左股関節)' }
+      ],
+      legacy: { key: 'bmdLegacy', label: '旧データ（骨密度）', exportHeader: '骨密度(旧データ)' } },
     { key: 'rom',  label: '可動域', type: 'rom', wide: true, format: 'compact',
       parts: [
         { key: 'romFlex', label: '屈曲', unit: '°', exportHeader: '可動域_屈曲', signed: false },
@@ -289,6 +306,7 @@ const FIELDS = (function expand() {
     const f = Object.assign({}, ef, { key: tp.key + '_' + ef.key, baseKey: ef.key, tp: tp.key, section: CONFIG.evalSection,
       exportLabel: tp.prefix + '_' + (ef.exportLabel || ef.label) });
     if (ef.parts) f.parts = ef.parts.map(p => Object.assign({}, p, { key: tp.key + '_' + p.key, exportHeader: tp.prefix + '_' + p.exportHeader }));
+    if (ef.legacy) f.legacy = Object.assign({}, ef.legacy, { key: tp.key + '_' + ef.legacy.key, exportHeader: tp.prefix + '_' + ef.legacy.exportHeader });
     out.push(f);
   }));
   return out;
@@ -296,6 +314,7 @@ const FIELDS = (function expand() {
 const FMAP = new Map(FIELDS.map(f => [f.key, f]));
 const F = key => FMAP.get(key);
 const ROM_BASE_KEYS = [].concat(...CONFIG.evalFields.filter(f => f.type === 'rom').map(f => f.parts.map(p => p.key)));
+const isParts = f => f.type === 'rom' || f.type === 'nums';   // 複数の数値欄を持つ項目 (可動域・骨密度)
 
 /* ---------------- ユーティリティ ---------------- */
 function h(tag, attrs, ...kids) {
@@ -366,6 +385,7 @@ function romText(rec, f) {
 function dispVal(rec, key) {
   const f = F(key); if (!f) return '';
   if (f.type === 'rom') return romText(rec, f);
+  if (f.type === 'nums') { const t = f.parts.filter(p => !isEmpty(rec[p.key])).map(p => p.label + ' ' + rec[p.key]); if (f.legacy && !isEmpty(rec[f.legacy.key])) t.push(f.legacy.label + ': ' + rec[f.legacy.key]); return t.join(' / '); }
   if (f.type === 'checks') {
     const arr = Array.isArray(rec[key]) ? rec[key] : []; const t = String(rec[key + '_text'] || '').trim();
     return arr.concat(t ? [t] : []).join('、');
@@ -385,7 +405,9 @@ function sortByOptions(arr, opts) { return arr.slice().sort((a, b) => { const ia
 function normalize(d) {
   const o = { uid: d.uid, createdAt: d.createdAt, updatedAt: d.updatedAt, _v: SCHEMA_V };
   for (const f of FIELDS) {
-    if (f.type === 'rom') { f.parts.forEach(p => { const n = parseNum(d[p.key]); if (n != null && !Number.isNaN(n)) o[p.key] = n; }); continue; }
+    if (isParts(f)) { f.parts.forEach(p => { const n = parseNum(d[p.key]); if (n != null && !Number.isNaN(n)) o[p.key] = n; });
+      if (f.legacy) { const lv = d[f.legacy.key]; if (!isEmpty(lv)) o[f.legacy.key] = String(lv).trim(); }
+      continue; }
     if (f.type === 'computed') { const v = computeVal(d, f); if (v != null) o[f.key] = v; continue; }
     if (f.type === 'checks') {
       let a = d[f.key]; if (typeof a === 'string') a = a.split(/[、,]/);
@@ -408,18 +430,18 @@ function validate(d, uid) {
   if (!String(d.pid || '').trim()) errs.pid = 'IDを入力してください';
   else if (records.some(r => r.uid !== uid && normId(r.pid) === normId(d.pid))) errs.pid = 'このIDは既に登録されています（重複不可）';
   for (const f of FIELDS) {
-    const parts = f.type === 'rom' ? f.parts : (f.type === 'number' ? [f] : []);
+    const parts = isParts(f) ? f.parts : (f.type === 'number' ? [f] : []);
     parts.forEach(p => {
       const raw = d[p.key]; if (raw == null || String(raw).trim() === '') return;
       const n = parseNum(raw);
       if (Number.isNaN(n)) errs[p.key] = '数値で入力してください';
-      else if (f.type === 'number' && ((f.min != null && n < f.min) || (f.max != null && n > f.max))) errs[p.key] = f.min + '〜' + f.max + 'の範囲で入力してください';
+      else if ((f.type === 'number' || f.type === 'nums') && ((f.min != null && n < f.min) || (f.max != null && n > f.max))) errs[p.key] = f.min + '〜' + f.max + 'の範囲で入力してください';
     });
   }
   return errs;
 }
 function hasTpData(rec, tpKey) {
-  return FIELDS.some(f => f.tp === tpKey && (f.type === 'rom' ? f.parts.some(p => !isEmpty(rec[p.key])) : !isEmpty(rec[f.key])));
+  return FIELDS.some(f => f.tp === tpKey && (isParts(f) ? (f.parts.some(p => !isEmpty(rec[p.key])) || !!(f.legacy && !isEmpty(rec[f.legacy.key]))) : !isEmpty(rec[f.key])));
 }
 function tpBadges(rec) {
   return h('span', { class: 'tpb', 'aria-label': '評価入力状況' }, CONFIG.timepoints.map(tp => {
@@ -430,9 +452,22 @@ function tpBadges(rec) {
 
 /* ---------------- 旧形式データの変換 (v1 → v2) ---------------- */
 // 旧データの値は捨てずに新しい項目へ移す。JSON読み込み時も同じ変換を通す。
+// 旧「骨密度」(自由記載1欄, 〜v2.4) → 部位が分からないので <時期>_bmdLegacy にそのまま残す (部位へは振り分けない)
+const BMD_TPS = CONFIG.timepoints.map(tp => tp.key);
+function hasLegacyBmd(r) { return !!r && typeof r === 'object' && BMD_TPS.some(tp => tp + '_bmd' in r); }
+function migrateBmd(r) {
+  BMD_TPS.forEach(tp => {
+    const k = tp + '_bmd', lk = tp + '_bmdLegacy';
+    if (!(k in r)) return;
+    const v = r[k];
+    if (!isEmpty(v) && isEmpty(r[lk])) r[lk] = String(v).trim();
+    delete r[k];
+  });
+  return r;
+}
 function migrate(raw) {
   if (!raw || typeof raw !== 'object') return raw;
-  if ((raw._v || 1) >= SCHEMA_V) return raw;
+  if ((raw._v || 1) >= SCHEMA_V) return migrateBmd(Object.assign({}, raw));
   const r = Object.assign({}, raw);
   // 旧「既往歴」(自由記載) → 既往歴「その他」欄へ
   if (typeof r.history === 'string' && r.history.trim()) {
@@ -448,7 +483,7 @@ function migrate(raw) {
   });
   if (typeof CONFIG.migrateV1 === 'function') CONFIG.migrateV1(r);
   r._v = SCHEMA_V;
-  return r;
+  return migrateBmd(r);
 }
 
 /* ---------------- 保存 (IndexedDB / localStorage) ---------------- */
@@ -631,7 +666,7 @@ function pmButton(el, key, label) {
 }
 function buildField(f, errBox) {
   const wrap = h('div', { class: 'field' + (f.wide ? ' wide' : ''), 'data-field': f.key });
-  const groupType = ['choice', 'rom', 'checks', 'computed'].includes(f.type);
+  const groupType = ['choice', 'rom', 'nums', 'checks', 'computed'].includes(f.type);
   const lbl = (forId) => h(groupType ? 'div' : 'label', { class: groupType ? 'lbl' : null, for: forId },
     f.label, f.required ? h('span', { class: 'req' }, '必須') : null, f.note ? h('span', { class: 'lnote' }, f.note) : null);
   const id = 'f_' + f.key;
@@ -701,6 +736,16 @@ function buildField(f, errBox) {
       wrap.append(h('div', { class: 'subtext' }, inp));
     }
     refresh();
+  } else if (f.type === 'nums') {
+    const row = h('div', { class: 'numsrow', style: 'grid-template-columns:repeat(' + f.parts.length + ',minmax(0,1fr))' });
+    f.parts.forEach(p => {
+      const el = h('input', { type: 'text', id: 'f_' + p.key, inputmode: 'decimal', value: draft[p.key] != null ? draft[p.key] : '', autocomplete: 'off', 'aria-label': f.label + ' ' + p.label, enterkeyhint: 'done' });
+      bind(el, p.key);
+      row.append(h('div', { class: 'numcell' }, h('div', { class: 'lbl numlbl' }, p.label),
+        h('div', { class: 'romin' }, el, f.signed ? pmButton(el, p.key, f.label + ' ' + p.label) : null), errSlot(errBox, p.key)));
+    });
+    const legacy = f.legacy && !isEmpty(draft[f.legacy.key]) ? h('div', { class: 'legacynote', 'data-legacy': f.legacy.key }, f.legacy.label + '：' + draft[f.legacy.key]) : null;
+    wrap.append(lbl(null), row); if (f.hint) wrap.append(h('div', { class: 'hint' }, f.hint)); if (legacy) wrap.append(legacy);
   } else if (f.type === 'rom') {
     const row = h('div', { class: 'romrow' });
     f.parts.forEach(p => {
@@ -740,7 +785,10 @@ function exportColumns() {
   const str = s => s ? { t: 's', v: s } : null;
   FIELDS.forEach(f => {
     const head = f.exportLabel || f.label;
-    if (f.type === 'rom') {
+    if (f.type === 'nums') {
+      f.parts.forEach(p => cols.push({ head: p.exportHeader, get: r => num(r[p.key]) }));
+      if (f.legacy) cols.push({ head: f.legacy.exportHeader, get: r => str(isEmpty(r[f.legacy.key]) ? '' : String(r[f.legacy.key])) });
+    } else if (f.type === 'rom') {
       cols.push({ head, get: r => str(romText(r, f)) });
       f.parts.forEach(p => cols.push({ head: p.exportHeader, get: r => num(r[p.key]) }));
     } else if (f.type === 'number') cols.push({ head, get: r => num(r[f.key]) });
@@ -798,7 +846,7 @@ async function onImportFile(ev) {
   const plan = { add: [], upd: [], skip: 0, bad: 0, migrated: 0 }; const seenIn = new Map();
   for (const raw of data.records) {
     if (!raw || !String(raw.pid || '').trim()) { plan.bad++; continue; }
-    if ((raw._v || 1) < SCHEMA_V) plan.migrated++;
+    if ((raw._v || 1) < SCHEMA_V || hasLegacyBmd(raw)) plan.migrated++;
     const mig = migrate(raw);
     const inc = normalize(mig); inc.createdAt = raw.createdAt || nowIso(); inc.updatedAt = raw.updatedAt || inc.createdAt;
     const k = normId(inc.pid); const prev = seenIn.get(k);
@@ -822,13 +870,13 @@ async function onImportFile(ev) {
 
 /* ---------------- 起動 (旧形式データはここで変換して保存し直す) ---------------- */
 async function migrateStored(list) {
-  const old = list.filter(r => r && (r._v || 1) < SCHEMA_V);
+  const old = list.filter(r => r && ((r._v || 1) < SCHEMA_V || hasLegacyBmd(r)));
   if (!old.length) return list;
   // 念のため変換前のデータを端末内に控えておく (初回のみ)
-  try { const k = CONFIG.lsKey + '_v1_backup'; if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ savedAt: nowIso(), records: old })); } catch (e) {}
+  try { const k = CONFIG.lsKey + (old.some(r => (r._v || 1) < SCHEMA_V) ? '_v1_backup' : '_v24_bmd_backup'); if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ savedAt: nowIso(), records: old })); } catch (e) {}
   const changed = [];
   const next = list.map(r => {
-    if (!r || (r._v || 1) >= SCHEMA_V) return r;
+    if (!r || ((r._v || 1) >= SCHEMA_V && !hasLegacyBmd(r))) return r;
     const n = normalize(migrate(r)); n.uid = r.uid; n.createdAt = r.createdAt; n.updatedAt = r.updatedAt;
     changed.push(n); return n;
   });
