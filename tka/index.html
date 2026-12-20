@@ -207,7 +207,7 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
    ===================================================================== */
 const CONFIG = {
   appTitle: 'TKA 患者データ',
-  appVersion: '2.9',
+  appVersion: '2.10',
   sheetName: 'TKA',
   exportTitleCell: 'TKA',
   dateFormat: 'yyyy/mm/dd',
@@ -259,7 +259,10 @@ const CONFIG = {
     { subhead: '採血データ（探索的）', section: '患者情報' },
     { key: 'vitd', label: '25-OHビタミンD', type: 'number', section: '患者情報', unit: 'ng/mL', decimal: true, min: 0, half: true },
     { key: 'ipth', label: 'intact PTH', type: 'number', section: '患者情報', unit: 'pg/mL', decimal: true, min: 0, half: true },
-    { key: 'cca', label: '補正Ca', type: 'number', section: '患者情報', unit: 'mg/dL', decimal: true, min: 0, half: true },
+    // ---- 補正Ca (v2.10〜): Ca と Alb から Payne 式で自動計算。旧 v2.8/v2.9 で手入力した cca は legacyKey として保持。
+    { key: 'ca', label: 'Ca', type: 'number', section: '患者情報', unit: 'mg/dL', decimal: true, min: 0, half: true },
+    { key: 'alb', label: 'Alb', type: 'number', section: '患者情報', unit: 'g/dL', decimal: true, min: 0, half: true },
+    { key: 'cca', label: '補正Ca', type: 'computed', compute: 'corrCa', decimals: 2, trimZeros: true, unit: 'mg/dL', section: '患者情報', half: true, legacyKey: 'ccaLegacy', hint: 'Ca・Albから自動計算（Alb<4.0なら Ca+(4.0−Alb)）' },
     { key: 'p', label: 'P', type: 'number', section: '患者情報', unit: 'mg/dL', decimal: true, min: 0, half: true },
     { key: 'alp', label: 'ALP', type: 'number', section: '患者情報', unit: 'U/L', decimal: true, min: 0, half: true },
     { key: 'tracp5b', label: 'TRACP-5b', type: 'number', section: '患者情報', unit: 'mU/dL', decimal: true, min: 0, half: true },
@@ -438,6 +441,15 @@ function computeVal(rec, f) {
     const v = g * i / 405;
     return isFinite(v) ? Math.round(v * 100) / 100 : null;
   }
+  if (f.compute === 'corrCa') {
+    // Payne 式: Alb < 4.0 なら Ca + (4.0 − Alb)、Alb >= 4.0 なら Ca のまま
+    const ca = parseNum(rec.ca), alb = parseNum(rec.alb);
+    const ok = v => v != null && !Number.isNaN(v) && v >= 0;
+    if (ok(ca) && ok(alb)) return Math.round((alb < 4.0 ? ca + (4.0 - alb) : ca) * 100) / 100;
+    // 旧データ: v2.8/v2.9 で手入力された補正Ca (Ca/Alb が揃っていない間だけ表示)
+    const lg = corrCaLegacy(rec, f);
+    return lg;
+  }
   if (f.compute === 'menoYears') {
     const age = parseNum(rec.age);
     const m = parseMenoAge(rec.menopause);
@@ -445,6 +457,19 @@ function computeVal(rec, f) {
     return Math.round((age - m) * 10) / 10;
   }
   return null;
+}
+function corrCaLegacy(rec, f) {
+  if (!f.legacyKey) return null;
+  for (const k of [f.legacyKey, f.key]) {
+    const n = parseNum(rec[k]);
+    if (n != null && !Number.isNaN(n)) return n;
+  }
+  return null;
+}
+function corrCaIsLegacy(rec, f) {
+  const ca = parseNum(rec.ca), alb = parseNum(rec.alb);
+  const ok = v => v != null && !Number.isNaN(v) && v >= 0;
+  return !(ok(ca) && ok(alb)) && corrCaLegacy(rec, f) != null;
 }
 // 閉経時期(自由記載)から閉経年齢を読み取る: 「50」「５０歳」「50歳頃」など。数値がなければ null (未閉経・なし など)
 function parseMenoAge(s) {
@@ -475,7 +500,7 @@ function dispVal(rec, key) {
     const arr = Array.isArray(rec[key]) ? rec[key] : []; const t = String(rec[key + '_text'] || '').trim();
     return arr.concat(t ? [t] : []).join('、');
   }
-  if (f.type === 'computed') { const v = rec[key] != null ? rec[key] : computeVal(rec, f); return v == null ? '' : String(v); }
+  if (f.type === 'computed') { const v = f.compute === 'corrCa' ? computeVal(rec, f) : (rec[key] != null ? rec[key] : computeVal(rec, f)); return v == null ? '' : String(v); }
   const v = rec[key];
   if (v == null || v === '') return '';
   if (f.textWhen && v === f.textWhen) {
@@ -493,7 +518,13 @@ function normalize(d) {
     if (isParts(f)) { f.parts.forEach(p => { const n = parseNum(d[p.key]); if (n != null && !Number.isNaN(n)) o[p.key] = n; });
       if (f.legacy) { const lv = d[f.legacy.key]; if (!isEmpty(lv)) o[f.legacy.key] = String(lv).trim(); }
       continue; }
-    if (f.type === 'computed') { const v = computeVal(d, f); if (v != null) o[f.key] = v; continue; }
+    if (f.type === 'computed') {
+      if (f.compute === 'corrCa') {
+        // 旧手入力値は ccaLegacy に保持 (消さない)。cca 自体には保存しない。
+        const lg = corrCaLegacy(d, f); if (lg != null) o[f.legacyKey] = lg;
+        continue;
+      }
+      const v = computeVal(d, f); if (v != null) o[f.key] = v; continue; }
     if (f.type === 'checks') {
       let a = d[f.key]; if (typeof a === 'string') a = a.split(/[、,]/);
       if (Array.isArray(a)) { a = [...new Set(a.map(x => String(x).trim()).filter(Boolean))]; if (a.length) o[f.key] = sortByOptions(a, f.options); }
@@ -790,9 +821,10 @@ function buildField(f, errBox) {
     wrap.append(lbl(id), h('div', { class: 'inline' }, el, f.signed ? pmButton(el, f.key, f.label) : null, f.unit ? h('span', { class: 'unit' }, f.unit) : null), errSlot(errBox, f.key));
   } else if (f.type === 'computed') {
     const out = h('div', { class: 'computed', id, 'aria-live': 'polite' });
-    const upd = () => { out.textContent = fmtComputed(computeVal(draft, f), f); };
+    const note = f.compute === 'corrCa' ? h('div', { class: 'legacynote', 'data-legacy-note': f.key, hidden: true }) : null;
+    const upd = () => { out.textContent = fmtComputed(computeVal(draft, f), f); if (note) { const lg = corrCaIsLegacy(draft, f); note.hidden = !lg; note.textContent = lg ? '旧データ（手入力の補正Ca）' : ''; } };
     formHooks.push(upd);
-    wrap.append(lbl(null), h('div', { class: 'inline' }, out, f.unit ? h('span', { class: 'unit' }, f.unit) : null), f.hint ? h('div', { class: 'hint' }, f.hint) : null);
+    wrap.append(lbl(null), h('div', { class: 'inline' }, out, f.unit ? h('span', { class: 'unit' }, f.unit) : null), note, f.hint ? h('div', { class: 'hint' }, f.hint) : null);
   } else if (f.type === 'date') {
     const el = h('input', { type: 'date', id, value: draft[f.key] || '' }); bind(el, f.key);
     wrap.append(lbl(id), el);
@@ -906,7 +938,7 @@ function exportColumns() {
       cols.push({ head, get: r => str(romText(r, f)) });
       f.parts.forEach(p => cols.push({ head: p.exportHeader, get: r => num(r[p.key]) }));
     } else if (f.type === 'number') cols.push({ head, get: r => num(r[f.key]) });
-    else if (f.type === 'computed') cols.push({ head, get: r => num(r[f.key] != null ? r[f.key] : computeVal(r, f)) });
+    else if (f.type === 'computed') cols.push({ head, get: r => num(f.compute === 'corrCa' ? computeVal(r, f) : (r[f.key] != null ? r[f.key] : computeVal(r, f))) });
     else if (f.type === 'date') cols.push({ head, get: r => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(r[f.key] || ''); return m ? { t: 'n', v: Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000 + 25569, z: CONFIG.dateFormat } : null; } });
     else cols.push({ head, get: r => { const s = dispVal(r, f.key); return f.numericExport && /^\d+(\.\d+)?$/.test(s) ? num(s) : str(s); } });
   });
