@@ -207,7 +207,7 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
    ===================================================================== */
 const CONFIG = {
   appTitle: 'TKA 患者データ',
-  appVersion: '2.10',
+  appVersion: '2.11',
   sheetName: 'TKA',
   exportTitleCell: 'TKA',
   dateFormat: 'yyyy/mm/dd',
@@ -248,6 +248,9 @@ const CONFIG = {
     { key: 'dvt', label: '下肢エコー', type: 'choice', section: '患者情報', wide: true, options: ['DVTなし', '遠位型DVTあり', '近位型DVTあり'] },
     // ---- 採血データ (v2.8〜)。数値・小数可・0以上。HOMA-IR は自動計算。
     { subhead: '採血データ（必須）', section: '患者情報' },
+    { key: 'wbc', label: 'WBC', type: 'number', section: '患者情報', unit: '/μL', decimal: true, min: 0, half: true },
+    { key: 'hb', label: 'Hb', type: 'number', section: '患者情報', unit: 'g/dL', decimal: true, min: 0, half: true },
+    { key: 'plt', label: 'Plt', type: 'number', section: '患者情報', unit: '×10⁴/μL', decimal: true, min: 0, half: true },
     { key: 'fbs', label: '空腹時血糖', type: 'number', section: '患者情報', unit: 'mg/dL', decimal: true, min: 0, half: true },
     { key: 'iri', label: 'IRI', type: 'number', section: '患者情報', unit: 'μU/mL', decimal: true, min: 0, half: true },
     { key: 'homair', label: 'HOMA-IR', exportLabel: 'HOMA-IR', type: 'computed', compute: 'homair', decimals: 2, section: '患者情報', half: true, hint: '空腹時血糖 × IRI / 405' },
@@ -824,7 +827,7 @@ function buildField(f, errBox) {
     const note = f.compute === 'corrCa' ? h('div', { class: 'legacynote', 'data-legacy-note': f.key, hidden: true }) : null;
     const upd = () => { out.textContent = fmtComputed(computeVal(draft, f), f); if (note) { const lg = corrCaIsLegacy(draft, f); note.hidden = !lg; note.textContent = lg ? '旧データ（手入力の補正Ca）' : ''; } };
     formHooks.push(upd);
-    wrap.append(lbl(null), h('div', { class: 'inline' }, out, f.unit ? h('span', { class: 'unit' }, f.unit) : null), note, f.hint ? h('div', { class: 'hint' }, f.hint) : null);
+    [lbl(null), h('div', { class: 'inline' }, out, f.unit ? h('span', { class: 'unit' }, f.unit) : null), note, f.hint ? h('div', { class: 'hint' }, f.hint) : null].forEach(x => { if (x) wrap.append(x); });
   } else if (f.type === 'date') {
     const el = h('input', { type: 'date', id, value: draft[f.key] || '' }); bind(el, f.key);
     wrap.append(lbl(id), el);
