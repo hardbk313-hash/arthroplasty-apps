@@ -196,7 +196,7 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
    ===================================================================== */
 const CONFIG = {
   appTitle: 'THA 患者データ',
-  appVersion: '2.6',
+  appVersion: '2.7',
   sheetName: 'THA',
   exportTitleCell: 'THA',
   dateFormat: 'yyyy/mm/dd',
@@ -232,6 +232,7 @@ const CONFIG = {
     { key: 'menopause', label: '閉経時期', type: 'text', section: '患者情報', placeholder: '例：52歳' },
     { key: 'tilt', label: '骨盤傾斜', type: 'choice', section: '患者情報', options: ['前傾', '後傾', 'ノーマル'] },
     { key: 'heberden', label: 'ヘバーデン結節', type: 'choice', section: '患者情報', options: ['なし', 'あり'] },
+    { key: 'dvt', label: '下肢エコー', type: 'choice', section: '患者情報', wide: true, options: ['DVTなし', '遠位型DVTあり', '近位型DVTあり'] },
     { key: 'notes', label: 'その他特記事項', type: 'textarea', section: '患者情報', wide: true },
     // ---- 手術情報 ----
     { key: 'surgeryDate', label: '手術日', type: 'date', section: '手術情報' },
@@ -255,7 +256,6 @@ const CONFIG = {
       options: ['22', '26', '28', '32', '36', '40', 'その他'], textWhen: 'その他', textMode: 'replace', textPlaceholder: '骨頭径（mm）を入力', numericExport: true },
     { key: 'headMat', label: '骨頭材質', type: 'choice', section: '手術情報', wide: true,
       options: ['セラミック', 'メタル(CoCr)', 'オキシニウム', 'その他'], textWhen: 'その他', textMode: 'replace', textPlaceholder: '骨頭材質を入力' },
-    { key: 'dvt', label: '下肢エコー', type: 'choice', section: '手術情報', wide: true, options: ['DVTなし', '遠位型DVTあり', '近位型DVTあり'] },
   ],
   timepoints: [
     { key: 'pre', label: '術前', tab: '術前',      prefix: '術前',  short: '術前' },

@@ -1,5 +1,5 @@
 /* THA 患者データ — offline cache (scope = this folder only) */
-const CACHE = 'tha-pwa-v2-67a951d94a';
+const CACHE = 'tha-pwa-v2-4df0954c02';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './apple-touch-icon.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));

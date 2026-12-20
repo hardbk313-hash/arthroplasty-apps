@@ -196,7 +196,7 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
    ===================================================================== */
 const CONFIG = {
   appTitle: 'TKA 患者データ',
-  appVersion: '2.6',
+  appVersion: '2.7',
   sheetName: 'TKA',
   exportTitleCell: 'TKA',
   dateFormat: 'yyyy/mm/dd',
@@ -233,6 +233,7 @@ const CONFIG = {
     { key: 'pts', label: 'PTA（posterior tibial slope）', type: 'number', section: '患者情報', unit: '°', decimal: true, signed: true },
     { key: 'isr', label: 'Insall-Salvati ratio', type: 'number', section: '患者情報', decimal: true, min: 0, max: 5, placeholder: '例：1.05' },
     { key: 'heberden', label: 'ヘバーデン結節', type: 'choice', section: '患者情報', options: ['なし', 'あり'] },
+    { key: 'dvt', label: '下肢エコー', type: 'choice', section: '患者情報', wide: true, options: ['DVTなし', '遠位型DVTあり', '近位型DVTあり'] },
     { key: 'notes', label: 'その他特記事項', type: 'textarea', section: '患者情報', wide: true },
     // ---- 手術情報 ----
     { key: 'surgeryDate', label: '手術日', type: 'date', section: '手術情報' },
@@ -251,7 +252,6 @@ const CONFIG = {
     { key: 'insert', label: 'インサート種類', type: 'choice', section: '手術情報', wide: true,
       options: ['CR', 'PS', 'CS', 'MP', 'BCS', 'その他'], textWhen: 'その他', textMode: 'replace', textPlaceholder: 'インサート種類を入力' },
     { key: 'patella', label: '膝蓋骨置換', type: 'choice', section: '手術情報', options: ['あり', 'なし'] },
-    { key: 'dvt', label: '下肢エコー', type: 'choice', section: '手術情報', wide: true, options: ['DVTなし', '遠位型DVTあり', '近位型DVTあり'] },
     { key: 'surgOther', label: 'その他（自由記載）', type: 'textarea', section: '手術情報', wide: true }
   ],
   timepoints: [
