@@ -163,6 +163,17 @@ body{overscroll-behavior-y:none}
 .bmdcell .pm{flex:0 0 36px;min-width:36px;padding:0;font-size:18px}
 .bmdunit{flex:0 0 36px;text-align:center;color:var(--muted);font-size:15px}
 @media (max-width:359px){.bmdgrid{grid-template-columns:4.6em minmax(0,1fr) minmax(0,1fr);gap:6px}.bmdsite{font-size:14px}}
+
+/* 採血データ (v2.8) */
+.subhead{grid-column:1/-1;margin:14px 0 8px;padding:6px 10px;border-left:4px solid var(--accent);background:#f1f4f8;border-radius:6px;font-weight:700;font-size:15px;color:var(--accent-d)}
+.grid2.patient{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
+.grid2.patient > .field{grid-column:1/-1}
+.grid2.patient > .field.half{grid-column:auto;min-width:0}
+.grid2.patient .field.half .inline{flex-wrap:nowrap}
+.grid2.patient .field.half input{min-width:0;padding-left:10px;padding-right:8px}
+.grid2.patient .field.half .unit{margin-left:5px;font-size:13px}
+.grid2.patient .field.half .computed{min-width:0;flex:1;padding:0 10px}
+@media (min-width:600px){.grid2.patient{gap:0 16px}}
 </style>
 </head>
 <body>
@@ -196,7 +207,7 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
    ===================================================================== */
 const CONFIG = {
   appTitle: 'THA 患者データ',
-  appVersion: '2.7',
+  appVersion: '2.8',
   sheetName: 'THA',
   exportTitleCell: 'THA',
   dateFormat: 'yyyy/mm/dd',
@@ -230,9 +241,30 @@ const CONFIG = {
     { key: 'crow', label: 'Crow分類', type: 'choice', section: '患者情報', options: ['I', 'II', 'III', 'IV'] },
     { key: 'perthes', label: 'ペルテス様変形', type: 'choice', section: '患者情報', options: ['なし', 'あり'] },
     { key: 'menopause', label: '閉経時期', type: 'text', section: '患者情報', placeholder: '例：52歳' },
+    { key: 'yearsSinceMeno', label: '閉経後年数', type: 'computed', compute: 'menoYears', decimals: 1, trimZeros: true, unit: '年', section: '患者情報', hint: '年齢 − 閉経時期から自動計算' },
     { key: 'tilt', label: '骨盤傾斜', type: 'choice', section: '患者情報', options: ['前傾', '後傾', 'ノーマル'] },
     { key: 'heberden', label: 'ヘバーデン結節', type: 'choice', section: '患者情報', options: ['なし', 'あり'] },
     { key: 'dvt', label: '下肢エコー', type: 'choice', section: '患者情報', wide: true, options: ['DVTなし', '遠位型DVTあり', '近位型DVTあり'] },
+    // ---- 採血データ (v2.8〜)。数値・小数可・0以上。HOMA-IR は自動計算。
+    { subhead: '採血データ（必須）', section: '患者情報' },
+    { key: 'fbs', label: '空腹時血糖', type: 'number', section: '患者情報', unit: 'mg/dL', decimal: true, min: 0, half: true },
+    { key: 'iri', label: 'IRI', type: 'number', section: '患者情報', unit: 'μU/mL', decimal: true, min: 0, half: true },
+    { key: 'homair', label: 'HOMA-IR', exportLabel: 'HOMA-IR', type: 'computed', compute: 'homair', decimals: 2, section: '患者情報', half: true, hint: '空腹時血糖 × IRI / 405' },
+    { key: 'hba1c', label: 'HbA1c', type: 'number', section: '患者情報', unit: '%', decimal: true, min: 0, half: true },
+    { key: 'tg', label: 'TG', type: 'number', section: '患者情報', unit: 'mg/dL', decimal: true, min: 0, half: true },
+    { key: 'hdlc', label: 'HDL-C', type: 'number', section: '患者情報', unit: 'mg/dL', decimal: true, min: 0, half: true },
+    { key: 'cr', label: 'Cr', type: 'number', section: '患者情報', unit: 'mg/dL', decimal: true, min: 0, half: true },
+    { key: 'egfr', label: 'eGFR', type: 'number', section: '患者情報', unit: 'mL/min/1.73m²', decimal: true, min: 0, half: true },
+    { subhead: '採血データ（探索的）', section: '患者情報' },
+    { key: 'vitd', label: '25-OHビタミンD', type: 'number', section: '患者情報', unit: 'ng/mL', decimal: true, min: 0, half: true },
+    { key: 'ipth', label: 'intact PTH', type: 'number', section: '患者情報', unit: 'pg/mL', decimal: true, min: 0, half: true },
+    { key: 'cca', label: '補正Ca', type: 'number', section: '患者情報', unit: 'mg/dL', decimal: true, min: 0, half: true },
+    { key: 'p', label: 'P', type: 'number', section: '患者情報', unit: 'mg/dL', decimal: true, min: 0, half: true },
+    { key: 'alp', label: 'ALP', type: 'number', section: '患者情報', unit: 'U/L', decimal: true, min: 0, half: true },
+    { key: 'cpr', label: 'CPR', type: 'number', section: '患者情報', unit: 'ng/mL', decimal: true, min: 0, half: true },
+    { key: 'igf1', label: 'IGF-1', type: 'number', section: '患者情報', unit: 'ng/mL', decimal: true, min: 0, half: true },
+    { key: 'e2', label: 'E2', type: 'number', section: '患者情報', unit: 'pg/mL', decimal: true, min: 0, half: true },
+    { key: 'fsh', label: 'FSH', type: 'number', section: '患者情報', unit: 'mIU/mL', decimal: true, min: 0, half: true },
     { key: 'notes', label: 'その他特記事項', type: 'textarea', section: '患者情報', wide: true },
     // ---- 手術情報 ----
     { key: 'surgeryDate', label: '手術日', type: 'date', section: '手術情報' },
@@ -317,7 +349,7 @@ const SCHEMA_V = 2;   // 保存データ形式のバージョン (v1 = 2026/12 �
 
 /* ---------------- CONFIG展開: 評価項目 × 時期 → 平坦なフィールド一覧 ---------------- */
 const FIELDS = (function expand() {
-  const out = CONFIG.fields.slice();
+  const out = CONFIG.fields.filter(f => f.key);
   CONFIG.timepoints.forEach(tp => CONFIG.evalFields.forEach(ef => {
     // 評価項目に timepoints: ['m3', ...] を書くと、その時期だけに表示されます（省略時は全時期）。
     if (Array.isArray(ef.timepoints) && !ef.timepoints.includes(tp.key)) return;
@@ -397,7 +429,34 @@ function computeVal(rec, f) {
     const b = wt / Math.pow(ht / 100, 2);
     return isFinite(b) ? Math.round(b * Math.pow(10, f.decimals || 1)) / Math.pow(10, f.decimals || 1) : null;
   }
+  if (f.compute === 'homair') {
+    const g = parseNum(rec.fbs), i = parseNum(rec.iri);
+    if (g == null || i == null || Number.isNaN(g) || Number.isNaN(i) || g <= 0 || i <= 0) return null;
+    const v = g * i / 405;
+    return isFinite(v) ? Math.round(v * 100) / 100 : null;
+  }
+  if (f.compute === 'menoYears') {
+    const age = parseNum(rec.age);
+    const m = parseMenoAge(rec.menopause);
+    if (age == null || Number.isNaN(age) || m == null || age < m) return null;
+    return Math.round((age - m) * 10) / 10;
+  }
   return null;
+}
+// 閉経時期(自由記載)から閉経年齢を読み取る: 「50」「５０歳」「50歳頃」など。数値がなければ null (未閉経・なし など)
+function parseMenoAge(s) {
+  if (s == null) return null;
+  if (typeof s === 'number') return isFinite(s) && s > 0 && s <= 80 ? s : null;
+  const t = String(s).normalize('NFKC');
+  const m = t.match(/\d+(?:\.\d+)?/);
+  if (!m) return null;
+  const n = Number(m[0]);
+  return n > 0 && n <= 80 ? n : null;
+}
+function fmtComputed(v, f) {
+  if (v == null) return '—';
+  const s = v.toFixed(f.decimals == null ? 1 : f.decimals);
+  return f.trimZeros && s.indexOf('.') >= 0 ? s.replace(/\.?0+$/, '') : s;
 }
 function romText(rec, f) {
   const out = []; const compact = f.format === 'compact';
@@ -673,7 +732,7 @@ function showForm(uid) {
   const errBox = {};
   const sections = CONFIG.sections.map(sec => {
     if (sec !== CONFIG.evalSection) return h('div', { class: 'card', 'data-section': sec }, h('h2', null, sec),
-      h('div', { class: 'grid2' }, FIELDS.filter(f => f.section === sec && !f.tp).map(f => buildField(f, errBox))));
+      h('div', { class: 'grid2' + (sec === '患者情報' ? ' patient' : '') }, [].concat(...CONFIG.fields.filter(f => f.section === sec && !f.tp).map(f => f.key ? [buildField(F(f.key), errBox)] : [h('div', { class: 'subhead', 'data-subhead': f.subhead }, f.subhead)]))));
     const tabs = h('div', { class: 'tptabs', role: 'tablist', 'aria-label': '評価時期' }, CONFIG.timepoints.map(tp =>
       h('button', { type: 'button', role: 'tab', 'data-tab': tp.key, id: 'tab_' + tp.key, 'aria-selected': 'false', onclick: () => setTab(tp.key), title: tp.label, 'aria-label': tp.label }, tp.tab || tp.label, h('span', { class: 'dot', 'data-dot': tp.key }))));
     const panels = CONFIG.timepoints.map(tp => h('div', { class: 'grid2 tppanel', role: 'tabpanel', 'data-tp-panel': tp.key, hidden: true },
@@ -702,7 +761,7 @@ function pmButton(el, key, label) {
     let v = String(el.value || '').trim(); if (v.startsWith('-')) v = v.slice(1); else v = '-' + (v || ''); el.value = v; draft[key] = v; onDraftChange(); el.focus(); } }, '±');
 }
 function buildField(f, errBox) {
-  const wrap = h('div', { class: 'field' + (f.wide ? ' wide' : ''), 'data-field': f.key });
+  const wrap = h('div', { class: 'field' + (f.wide ? ' wide' : '') + (f.half ? ' half' : ''), 'data-field': f.key });
   const groupType = ['choice', 'rom', 'nums', 'checks', 'computed'].includes(f.type);
   const lbl = (forId) => h(groupType ? 'div' : 'label', { class: groupType ? 'lbl' : null, for: forId },
     f.label, f.required ? h('span', { class: 'req' }, '必須') : null, f.note ? h('span', { class: 'lnote' }, f.note) : null);
@@ -728,7 +787,7 @@ function buildField(f, errBox) {
     wrap.append(lbl(id), h('div', { class: 'inline' }, el, f.signed ? pmButton(el, f.key, f.label) : null, f.unit ? h('span', { class: 'unit' }, f.unit) : null), errSlot(errBox, f.key));
   } else if (f.type === 'computed') {
     const out = h('div', { class: 'computed', id, 'aria-live': 'polite' });
-    const upd = () => { const v = computeVal(draft, f); out.textContent = v == null ? '—' : String(v.toFixed(f.decimals || 1)); };
+    const upd = () => { out.textContent = fmtComputed(computeVal(draft, f), f); };
     formHooks.push(upd);
     wrap.append(lbl(null), h('div', { class: 'inline' }, out, f.unit ? h('span', { class: 'unit' }, f.unit) : null), f.hint ? h('div', { class: 'hint' }, f.hint) : null);
   } else if (f.type === 'date') {
