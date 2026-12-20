@@ -207,7 +207,7 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
    ===================================================================== */
 const CONFIG = {
   appTitle: 'TKA 患者データ',
-  appVersion: '2.8',
+  appVersion: '2.9',
   sheetName: 'TKA',
   exportTitleCell: 'TKA',
   dateFormat: 'yyyy/mm/dd',
@@ -262,7 +262,9 @@ const CONFIG = {
     { key: 'cca', label: '補正Ca', type: 'number', section: '患者情報', unit: 'mg/dL', decimal: true, min: 0, half: true },
     { key: 'p', label: 'P', type: 'number', section: '患者情報', unit: 'mg/dL', decimal: true, min: 0, half: true },
     { key: 'alp', label: 'ALP', type: 'number', section: '患者情報', unit: 'U/L', decimal: true, min: 0, half: true },
-    { key: 'cpr', label: 'CPR', type: 'number', section: '患者情報', unit: 'ng/mL', decimal: true, min: 0, half: true },
+    { key: 'tracp5b', label: 'TRACP-5b', type: 'number', section: '患者情報', unit: 'mU/dL', decimal: true, min: 0, half: true },
+    { key: 'p1np', label: 'P1NP', type: 'number', section: '患者情報', unit: 'μg/L', decimal: true, min: 0, half: true },
+    { key: 'cpr', label: 'Cペプチド（CPR）', type: 'number', section: '患者情報', unit: 'ng/mL', decimal: true, min: 0, half: true },
     { key: 'igf1', label: 'IGF-1', type: 'number', section: '患者情報', unit: 'ng/mL', decimal: true, min: 0, half: true },
     { key: 'e2', label: 'E2', type: 'number', section: '患者情報', unit: 'pg/mL', decimal: true, min: 0, half: true },
     { key: 'fsh', label: 'FSH', type: 'number', section: '患者情報', unit: 'mIU/mL', decimal: true, min: 0, half: true },
