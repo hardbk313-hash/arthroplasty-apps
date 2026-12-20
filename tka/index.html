@@ -210,7 +210,7 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
    ===================================================================== */
 const CONFIG = {
   appTitle: 'TKA 患者データ',
-  appVersion: '2.12',
+  appVersion: '2.13',
   sheetName: 'TKA',
   exportTitleCell: 'TKA',
   dateFormat: 'yyyy/mm/dd',
@@ -287,8 +287,9 @@ const CONFIG = {
     { key: 'approach', label: 'アプローチ', type: 'choice', section: '手術情報', wide: true,
       options: ['Medial parapatellar', 'Midvastus', 'Subvastus', 'その他'],
       textWhen: 'その他', textMode: 'replace', textPlaceholder: 'アプローチを入力' },
-    { key: 'navigation', label: 'ナビゲーション使用', type: 'choice', section: '手術情報', wide: true,
-      options: ['なし', 'あり'], textWhen: 'あり', textMode: 'append', textPlaceholder: '種類（任意）例: ナビ・ロボット名' },
+    // ナビゲーション (v2.13〜): プルダウン。旧「あり」+ 種類(navigation_text) は legacyYes として保持・表示。
+    { key: 'navigation', label: 'ナビゲーション使用', type: 'select', section: '手術情報', wide: true,
+      options: ['なし', 'ARknee', 'KneeAlign', 'CT-based'], legacyYes: true },
     { key: 'implantName', label: 'インプラント名', type: 'select', section: '手術情報', options: ['ペルソナ', 'トライアスロン', 'アチューン'] },
     { key: 'maker', label: 'メーカー', type: 'select', section: '手術情報', options: ['ジンマーバイオメット', 'デピュー', 'ストライカー'] },
     { key: 'cementFemur', label: 'セメント使用（大腿骨）', type: 'choice', section: '手術情報', options: ['あり', 'なし'] },
@@ -512,6 +513,7 @@ function dispVal(rec, key) {
   if (f.type === 'computed') { const v = f.compute === 'corrCa' ? computeVal(rec, f) : (rec[key] != null ? rec[key] : computeVal(rec, f)); return v == null ? '' : String(v); }
   const v = rec[key];
   if (v == null || v === '') return '';
+  if (f.legacyYes && v === 'あり') { const t = String(rec[key + '_text'] || '').trim(); return t ? 'あり（' + t + '）' : 'あり'; }
   if (f.textWhen && v === f.textWhen) {
     let t = String(rec[key + '_text'] || '').trim(); if (f.textType === 'date' && t) t = fmtDate(t);
     if (f.textMode === 'append') return t ? v + '（' + t + '）' : v;
@@ -547,6 +549,7 @@ function normalize(d) {
     if (v === '') continue;
     o[f.key] = v;
     if (f.textWhen && v === f.textWhen) { const t = String(d[f.key + '_text'] || '').trim(); if (t) o[f.key + '_text'] = t; }
+    if (f.legacyYes && v === 'あり') { const t = String(d[f.key + '_text'] || '').trim(); if (t) o[f.key + '_text'] = t; }
   }
   return o;
 }
@@ -839,19 +842,22 @@ function buildField(f, errBox) {
     // プルダウン (v2.12〜)。プリセット + 「その他」(自由記載)。値は従来どおり同じキーに文字列で保存する。
     const cur = draft[f.key] != null ? String(draft[f.key]) : '';
     const isPreset = f.options.includes(cur);
+    const legacyYes = !!f.legacyYes && cur === 'あり';
+    const legacyText = legacyYes ? String(draft[f.key + '_text'] || '').trim() : '';
     const sel = h('select', { id, 'aria-label': f.label },
       h('option', { value: '' }, '選択してください'),
       f.options.map(o => h('option', { value: o }, o)),
       h('option', { value: '__other__' }, 'その他'));
     sel.value = cur === '' ? '' : (isPreset ? cur : '__other__');
-    const txt = h('input', { type: 'text', 'data-text-for': f.key, value: cur !== '' && !isPreset ? cur : '', placeholder: f.otherPlaceholder || 'その他（自由記載）', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': f.label + ' その他' });
+    const txt = h('input', { type: 'text', 'data-text-for': f.key, value: legacyYes ? (legacyText ? 'あり（' + legacyText + '）' : 'あり') : (cur !== '' && !isPreset ? cur : ''), placeholder: f.otherPlaceholder || 'その他（自由記載）', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': f.label + ' その他' });
     const txtWrap = h('div', { class: 'selother', hidden: sel.value !== '__other__' }, txt);
     sel.addEventListener('change', () => {
+      if (f.legacyYes) delete draft[f.key + '_text'];   // 選択を変えたら旧「あり」形式は使わない
       if (sel.value === '__other__') { txtWrap.hidden = false; draft[f.key] = txt.value; txt.focus(); }
       else { txtWrap.hidden = true; draft[f.key] = sel.value; }
       onDraftChange();
     });
-    txt.addEventListener('input', () => { if (sel.value === '__other__') { draft[f.key] = txt.value; onDraftChange(); } });
+    txt.addEventListener('input', () => { if (sel.value === '__other__') { if (f.legacyYes) delete draft[f.key + '_text']; draft[f.key] = txt.value; onDraftChange(); } });
     wrap.append(lbl(id), sel, txtWrap, errSlot(errBox, f.key));
   } else if (f.type === 'date') {
     const el = h('input', { type: 'date', id, value: draft[f.key] || '' }); bind(el, f.key);
