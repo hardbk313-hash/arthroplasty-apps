@@ -50,9 +50,7 @@ input:focus,select:focus,textarea:focus{outline:3px solid rgba(11,99,197,.28);bo
 .row:active{background:#eaf2fc}
 .row .c-id{grid-area:id;font-weight:700;font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row .c-date{grid-area:date;color:var(--muted);font-size:15px}
-.row .c-as{grid-area:as;font-size:14.5px;color:var(--muted)}
 .row .c-dx{grid-area:dx;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.row .c-ins{grid-area:ins;font-size:14px;font-weight:700;color:var(--accent-d);justify-self:end}
 .row .c-del{grid-area:del;justify-self:end}
 .delbtn{min-height:40px;min-width:44px;border:1px solid #e3b3b3;background:#fff;color:var(--danger);border-radius:10px;font-size:14px;padding:0 10px}
 .sharehint{grid-column:1/-1;margin:-4px 2px 2px}
@@ -102,8 +100,7 @@ body{overscroll-behavior-y:none}
   .lhead{display:grid;gap:10px;padding:0 12px;color:var(--muted);font-size:14px;font-weight:700}
   .lhead .sorth{cursor:pointer;color:var(--accent-d)}
   .row{gap:10px}
-  .row .c-ins{justify-self:start}
-  .row .c-date,.row .c-as,.row .c-dx{font-size:16px;color:var(--text)}
+  .row .c-date,.row .c-dx{font-size:16px;color:var(--text)}
 }
 
 /* ---- v2 additions ---- */
@@ -229,7 +226,7 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
    ===================================================================== */
 const CONFIG = {
   appTitle: 'THA 患者データ',
-  appVersion: '2.14',
+  appVersion: '2.15',
   sheetName: 'THA',
   exportTitleCell: 'THA',
   dateFormat: 'yyyy/mm/dd',
@@ -560,6 +557,7 @@ function plStart() {
 }
 plSetAppHidden(true); // root は app_engine.js で定義されるため、ここでは直接参照しない
 
+/* ===== src/00_schema.js: CONFIG展開・フィールド一覧 ===== */
 
 /* =====================================================================
    エンジン部分 (TKA/THA 共通)。項目・選択肢は上の CONFIG で変更します。
@@ -590,6 +588,7 @@ const F = key => FMAP.get(key);
 const ROM_BASE_KEYS = [].concat(...CONFIG.evalFields.filter(f => f.type === 'rom').map(f => f.parts.map(p => p.key)));
 const isParts = f => f.type === 'rom' || f.type === 'nums';   // 複数の数値欄を持つ項目 (可動域・骨密度)
 
+/* ===== src/01_utils.js: ユーティリティ (DOM生成 h, 数値/日付整形, ファイル受け渡し) ===== */
 /* ---------------- ユーティリティ ---------------- */
 function h(tag, attrs, ...kids) {
   const e = document.createElement(tag);
@@ -642,6 +641,7 @@ function saveFile(blob, name, mime, title) {
   plGuardStart(); download(blob, name); plGuardEnd(3000); return Promise.resolve('downloaded');
 }
 
+/* ===== src/02_calc.js: 自動計算 (BMI, HOMA-IR, 閉経後年数, 補正Ca)・表示値・保存形式への正規化・入力チェック ===== */
 /* ---------------- 値の計算・整形 ---------------- */
 function computeVal(rec, f) {
   if (f.compute === 'bmi') {
@@ -787,6 +787,7 @@ function tpBadges(rec) {
   }));
 }
 
+/* ===== src/03_migrate.js: 旧形式データの変換 (v1→v2, 骨密度の旧データ保持) ===== */
 /* ---------------- 旧形式データの変換 (v1 → v2) ---------------- */
 // 旧データの値は捨てずに新しい項目へ移す。JSON読み込み時も同じ変換を通す。
 // 旧「骨密度」(自由記載1欄, 〜v2.4) → 部位が分からないので <時期>_bmdLegacy にそのまま残す (部位へは振り分けない)
@@ -834,6 +835,7 @@ function migrate(raw) {
   return migrateBmd(r);
 }
 
+/* ===== src/04_storage.js: 保存 (IndexedDB / localStorage フォールバック) ===== */
 /* ---------------- 保存 (IndexedDB / localStorage) ---------------- */
 const Store = {
   mode: 'idb', db: null,
@@ -867,6 +869,7 @@ const Store = {
   }
 };
 
+/* ===== src/05_dialogs.js: 状態・ダイアログ・トースト ===== */
 /* ---------------- 状態 ---------------- */
 let records = [];
 const ui = { q: '', filters: {}, sortDir: 'desc', tab: CONFIG.timepoints[0].key };
@@ -892,6 +895,7 @@ function toast(msg, bad) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.remove(), 3200);
 }
 
+/* ===== src/06_list_view.js: 一覧画面 (検索・絞り込み・並び替え・削除) ===== */
 /* ---------------- 一覧画面 ---------------- */
 function lastBackupText() {
   const v = localStorage.getItem(CONFIG.lastBackupKey);
@@ -965,6 +969,7 @@ async function deleteRecord(uid) {
   catch (e) { toast('削除に失敗しました: ' + e.message, true); records = await Store.all(); return false; }
 }
 
+/* ===== src/07_form_view.js: 入力フォーム・項目レンダリング・保存 ===== */
 /* ---------------- 入力フォーム ---------------- */
 let draft, formUid, initialSnap, isNew, formHooks = [];
 function datalistValues(key) {
@@ -1164,6 +1169,7 @@ async function saveForm(errBox) {
   showList(); toast('保存しました');
 }
 
+/* ===== src/08_excel.js: Excel出力 ===== */
 /* ---------------- Excel出力 ---------------- */
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 function exportColumns() {
@@ -1212,6 +1218,7 @@ function exportXlsx() {
   } catch (e) { toast('Excel出力に失敗しました: ' + e.message, true); }
 }
 
+/* ===== src/09_json_backup.js: JSONバックアップの書き出し・読み込み統合 ===== */
 /* ---------------- JSONバックアップ ---------------- */
 const BACKUP_ID = CONFIG.backupId;
 function exportJson() {
@@ -1255,6 +1262,7 @@ async function onImportFile(ev) {
   updateList(); toast('取り込み完了: 追加 ' + plan.add.length + ' / 更新 ' + plan.upd.length);
 }
 
+/* ===== src/10_main.js: 起動処理 ===== */
 /* ---------------- 起動 (旧形式データはここで変換して保存し直す) ---------------- */
 async function migrateStored(list) {
   const old = list.filter(r => r && ((r._v || 1) < SCHEMA_V || hasLegacyBmd(r)));
