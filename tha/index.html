@@ -250,7 +250,7 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
    ===================================================================== */
 const CONFIG = {
   appTitle: 'THA 患者データ',
-  appVersion: '2.16',
+  appVersion: '2.17',
   sheetName: 'THA',
   exportTitleCell: 'THA',
   dateFormat: 'yyyy/mm/dd',
@@ -372,9 +372,6 @@ const CONFIG = {
     { key: 'eblPw1', label: 'Gross出血量（術後1週）', type: 'computed', compute: 'gross', postTp: 'pw1', decimals: 0, unit: 'mL', section: '術後採血', half: true, exportTail: true, exportLabel: 'Gross出血量_術後1週(mL)', hint: '循環血液量・術前Hct・術後1週Hctから自動計算' },
     { key: 'eblPw2', label: 'Gross出血量（術後2週）', type: 'computed', compute: 'gross', postTp: 'pw2', decimals: 0, unit: 'mL', section: '術後採血', half: true, exportTail: true, exportLabel: 'Gross出血量_術後2週(mL)', hint: '循環血液量・術前Hct・術後2週Hctから自動計算' },
     { key: 'gnriPre', label: 'GNRI（術前）', type: 'computed', compute: 'gnri', albKey: 'alb', decimals: 1, section: '術後採血', half: true, exportTail: true, exportLabel: 'GNRI_術前', risk: true, hint: '術前Alb・体重・理想体重から自動計算' },
-    { key: 'gnriPod1', label: 'GNRI（術翌日）', type: 'computed', compute: 'gnri', albKey: 'pod1_alb', decimals: 1, section: '術後採血', half: true, exportTail: true, exportLabel: 'GNRI_術翌日', risk: true, hint: '術翌日Alb・体重・理想体重から自動計算' },
-    { key: 'gnriPw1', label: 'GNRI（術後1週）', type: 'computed', compute: 'gnri', albKey: 'pw1_alb', decimals: 1, section: '術後採血', half: true, exportTail: true, exportLabel: 'GNRI_術後1週', risk: true, hint: '術後1週Alb・体重・理想体重から自動計算' },
-    { key: 'gnriPw2', label: 'GNRI（術後2週）', type: 'computed', compute: 'gnri', albKey: 'pw2_alb', decimals: 1, section: '術後採血', half: true, exportTail: true, exportLabel: 'GNRI_術後2週', risk: true, hint: '術後2週Alb・体重・理想体重から自動計算' },
     { note: 'calc', section: '術後採血' }
   ],
   timepoints: [
@@ -785,7 +782,7 @@ function computeLab(rec, f) {
     return isFinite(ebl) ? Math.round(ebl) : null;
   }
   if (f.compute === 'gnri') {
-    // GNRI = 14.89 × Alb (g/dL) + 41.7 × (体重 / 理想体重)。体重 > 理想体重 のときは 体重/理想体重 = 1。体重は術前 (患者情報) の値。
+    // 術前GNRI (v2.17〜 術前のみ) = 14.89 × 術前Alb (g/dL) + 41.7 × (体重 / 理想体重)。体重 > 理想体重 のときは 体重/理想体重 = 1。体重は術前 (患者情報) の値。
     const alb = numOk(rec[f.albKey]), wt = numOk(rec.weight), ibw = idealWeight(rec);
     if (alb == null || alb < 0 || wt == null || wt <= 0 || ibw == null) return null;
     const ratio = wt > ibw ? 1 : wt / ibw;
@@ -1344,7 +1341,7 @@ function calcNote() {
     h('div', null, h('b', null, '理想体重（Lorentz）'), '：男性 ＝ 身長 − 100 − (身長 − 150) / 4、女性 ＝ 身長 − 100 − (身長 − 150) / 2.5'),
     h('div', null, h('b', null, '循環血液量（Nadler）'), '：男性 ＝ 0.3669 × 身長(m)³ + 0.03219 × 体重 + 0.6041、女性 ＝ 0.3561 × 身長(m)³ + 0.03308 × 体重 + 0.1833 (L)'),
     h('div', null, h('b', null, 'Gross出血量'), ' ＝ 循環血液量 × (術前Hct − 術後Hct) / ((術前Hct + 術後Hct) / 2)'),
-    h('div', null, h('b', null, 'GNRI'), ' ＝ 14.89 × Alb + 41.7 × (体重 / 理想体重)。体重 ＞ 理想体重のときは 体重 / 理想体重 ＝ 1。体重は患者情報の体重を使用。区分：98以上 リスクなし、92〜97 軽度、82〜91 中等度、82未満 高度'),
+    h('div', null, h('b', null, 'GNRI（術前）'), ' ＝ 14.89 × 術前Alb + 41.7 × (体重 / 理想体重)。体重 ＞ 理想体重のときは 体重 / 理想体重 ＝ 1。体重は患者情報の体重を使用。区分：98以上 リスクなし、92〜97 軽度、82〜91 中等度、82未満 高度'),
     h('div', { class: 'calcref' }, '出典：Lorentz式／Nadler SB et al. Surgery 1962／Gross JB. Anesthesiology 1983／Bouillanne O et al. Am J Clin Nutr 2005'));
 }
 
@@ -1412,7 +1409,12 @@ function exportXlsx() {
 /* ---------------- JSONバックアップ ---------------- */
 const BACKUP_ID = CONFIG.backupId;
 function exportJson() {
-  const payload = { app: BACKUP_ID, version: SCHEMA_V, exportedAt: nowIso(), count: records.length, records };
+  // v2.17〜: GNRI は術前のみ。v2.16 で保存された術後GNRIの計算値はバックアップに含めない。
+  const backupRecords = records.map(r => {
+    if (!r || !['gnriPod1', 'gnriPw1', 'gnriPw2'].some(k => k in r)) return r;
+    const o = Object.assign({}, r); delete o.gnriPod1; delete o.gnriPw1; delete o.gnriPw2; return o;
+  });
+  const payload = { app: BACKUP_ID, version: SCHEMA_V, exportedAt: nowIso(), count: records.length, records: backupRecords };
   const blob = new Blob([JSON.stringify(payload, null, 1)], { type: 'application/json' });
   saveFile(blob, CONFIG.filePrefix + '_backup_' + stamp() + '.json', 'application/json', CONFIG.filePrefix + ' バックアップ').then(res => {
     if (res === 'cancelled') return;   // キャンセル時は最終バックアップ時刻を更新しない
