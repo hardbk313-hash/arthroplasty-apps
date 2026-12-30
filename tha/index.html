@@ -217,6 +217,14 @@ input[type=password]:focus{outline:3px solid rgba(11,99,197,.28);border-color:va
 
 .tppanel > .subhead{margin-top:10px}
 .eqnote{grid-column:1/-1}
+
+/* ---- v2.18: 術後3〜5日の採血日・輸血 ---- */
+.labday{grid-column:1/-1;display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:2px 0 6px}
+.labdaylbl{font-size:14px;color:var(--muted);margin-right:4px}
+.labday button{font:inherit;font-size:14px;min-height:38px;min-width:64px;padding:0 12px;border-radius:20px;border:1.5px solid var(--line);background:#fff;color:var(--text)}
+.labday button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+.field input:disabled{background:#f1f4f8;color:var(--muted);opacity:.7}
+.field.conditional-on input{border-color:var(--accent)}
 </style>
 </head>
 <body>
@@ -250,7 +258,7 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
    ===================================================================== */
 const CONFIG = {
   appTitle: 'THA 患者データ',
-  appVersion: '2.17',
+  appVersion: '2.18',
   sheetName: 'THA',
   exportTitleCell: 'THA',
   dateFormat: 'yyyy/mm/dd',
@@ -362,13 +370,18 @@ const CONFIG = {
       ],
       rows: [
         { key: 'pod1', label: '術翌日' },
+        { key: 'pod35', label: '術後3〜5日', days: [3, 4, 5] },
         { key: 'pw1',  label: '術後1週' },
         { key: 'pw2',  label: '術後2週' }
       ] },
+    { subhead: '輸血', section: '術後採血' },
+    { key: 'transfusion', label: '輸血の有無', type: 'choice', options: ['なし', 'あり'], section: '術後採血', half: true, exportTail: true, exportLast: true, exportLabel: '輸血_有無' },
+    { key: 'transfusionUnits', label: '輸血量（赤血球製剤）', type: 'number', unit: '単位', decimal: true, min: 0, section: '術後採血', half: true, exportTail: true, exportLast: true, exportLabel: '輸血量(単位)', enableWhen: { key: 'transfusion', value: 'あり' } },
     { subhead: '自動計算（理想体重・循環血液量・Gross出血量・GNRI）', section: '術後採血' },
     { key: 'ibw', label: '理想体重（Lorentz）', type: 'computed', compute: 'ibw', decimals: 1, unit: 'kg', section: '術後採血', half: true, exportTail: true, exportLabel: '理想体重_Lorentz(kg)', hint: '性別・身長から自動計算' },
     { key: 'bv', label: '循環血液量（Nadler）', type: 'computed', compute: 'nadler', decimals: 0, unit: 'mL', section: '術後採血', half: true, exportTail: true, exportLabel: '循環血液量_Nadler(mL)', hint: '性別・身長・体重から自動計算' },
     { key: 'eblPod1', label: 'Gross出血量（術翌日）', type: 'computed', compute: 'gross', postTp: 'pod1', decimals: 0, unit: 'mL', section: '術後採血', half: true, exportTail: true, exportLabel: 'Gross出血量_術翌日(mL)', hint: '循環血液量・術前Hct・術翌日Hctから自動計算' },
+    { key: 'eblPod35', label: 'Gross出血量（術後3〜5日）', type: 'computed', compute: 'gross', postTp: 'pod35', decimals: 0, unit: 'mL', section: '術後採血', half: true, exportTail: true, exportLabel: 'Gross出血量_術後3〜5日(mL)', hint: '循環血液量・術前Hct・術後3〜5日Hctから自動計算' },
     { key: 'eblPw1', label: 'Gross出血量（術後1週）', type: 'computed', compute: 'gross', postTp: 'pw1', decimals: 0, unit: 'mL', section: '術後採血', half: true, exportTail: true, exportLabel: 'Gross出血量_術後1週(mL)', hint: '循環血液量・術前Hct・術後1週Hctから自動計算' },
     { key: 'eblPw2', label: 'Gross出血量（術後2週）', type: 'computed', compute: 'gross', postTp: 'pw2', decimals: 0, unit: 'mL', section: '術後採血', half: true, exportTail: true, exportLabel: 'Gross出血量_術後2週(mL)', hint: '循環血液量・術前Hct・術後2週Hctから自動計算' },
     { key: 'gnriPre', label: 'GNRI（術前）', type: 'computed', compute: 'gnri', albKey: 'alb', decimals: 1, section: '術後採血', half: true, exportTail: true, exportLabel: 'GNRI_術前', risk: true, hint: '術前Alb・体重・理想体重から自動計算' },
@@ -636,8 +649,9 @@ const FIELDS = (function expand() {
     if (!pf.key) return;
     const f = Object.assign({}, pf);
     if (f.type === 'labgrid') {
-      f.parts = [].concat(...f.rows.map(rw => f.cols.map(c => ({ key: rw.key + '_' + c.key, label: c.label, unit: c.unit, min: c.min, max: c.max,
-        rowLabel: rw.label, exportHeader: rw.label + '_' + c.label + '(' + c.unit + ')' }))));
+      f.parts = [].concat(...f.rows.map(rw => (rw.days ? [{ key: rw.key + '_day', label: '採血日', min: rw.days[0], max: rw.days[rw.days.length - 1], integer: true,
+        rowLabel: rw.label, exportHeader: rw.label + '_採血日(術後日数)' }] : []).concat(f.cols.map(c => ({ key: rw.key + '_' + c.key, label: c.label, unit: c.unit, min: c.min, max: c.max,
+        rowLabel: rw.label, exportHeader: rw.label + '_' + c.label + '(' + c.unit + ')' })))));
     }
     out.push(f);
   });
@@ -895,7 +909,7 @@ function normalize(d) {
     }
     let v = d[f.key];
     if (v == null) continue;
-    if (f.type === 'number') { const n = parseNum(v); if (n != null && !Number.isNaN(n)) o[f.key] = n; continue; }
+    if (f.type === 'number') { if (f.enableWhen && d[f.enableWhen.key] !== f.enableWhen.value) continue; const n = parseNum(v); if (n != null && !Number.isNaN(n)) o[f.key] = n; continue; }
     v = String(v); if (f.type !== 'textarea') v = v.trim(); else v = v.replace(/\s+$/, '');
     if (v === '') continue;
     o[f.key] = v;
@@ -911,6 +925,7 @@ function validate(d, uid) {
   for (const f of FIELDS) {
     const parts = isParts(f) ? f.parts : (f.type === 'number' ? [f] : []);
     parts.forEach(p => {
+      if (f.enableWhen && d[f.enableWhen.key] !== f.enableWhen.value) return;
       const raw = d[p.key]; if (raw == null || String(raw).trim() === '') return;
       const n = parseNum(raw);
       if (Number.isNaN(n)) errs[p.key] = '数値で入力してください';
@@ -1192,6 +1207,21 @@ function buildField(f, errBox) {
       ? h('input', { type: 'text', id, inputmode: 'decimal', value: val, autocomplete: 'off', enterkeyhint: 'done', placeholder: f.placeholder })
       : h('input', { type: 'number', id, inputmode: f.decimal ? 'decimal' : 'numeric', min: f.min, max: f.max, step: f.decimal ? 'any' : '1', value: val, enterkeyhint: 'done', placeholder: f.placeholder });
     bind(el, f.key);
+    if (f.enableWhen) {
+      const label = lbl(id);
+      const mark = h('span', { class: 'req', 'data-conditional-mark': f.key, hidden: true }, '入力してください');
+      label.append(mark);
+      const updateEnabled = () => {
+        const on = draft[f.enableWhen.key] === f.enableWhen.value;
+        el.disabled = !on; mark.hidden = !on;
+        el.setAttribute('aria-required', String(on));
+        el.placeholder = on ? '赤血球製剤の単位数' : '';
+        wrap.classList.toggle('conditional-on', on);
+      };
+      formHooks.push(updateEnabled); updateEnabled();
+      wrap.append(label, h('div', { class: 'inline' }, el, f.unit ? h('span', { class: 'unit' }, f.unit) : null), errSlot(errBox, f.key),
+        h('div', { class: 'hint', 'data-transfusion-note': '1' }, '輸血があった場合、Gross出血量は実際より過小評価されます。'));
+    } else
     wrap.append(lbl(id), h('div', { class: 'inline' }, el, f.signed ? pmButton(el, f.key, f.label) : null, f.unit ? h('span', { class: 'unit' }, f.unit) : null), errSlot(errBox, f.key));
   } else if (f.type === 'computed') {
     const out = h('div', { class: 'computed', id, 'aria-live': 'polite' });
@@ -1302,6 +1332,17 @@ function buildField(f, errBox) {
         bind(el, key);
         grid.append(h('div', { class: 'labcell' }, h('div', { class: 'labclbl', 'aria-hidden': 'true' }, c.label, h('span', { class: 'unit' }, '(' + c.unit + ')')), el, errSlot(errBox, key)));
       });
+      if (rw.days) {
+        const dayKey = rw.key + '_day';
+        const picker = h('div', { class: 'labday', role: 'group', 'aria-label': rw.label + ' 採血日', 'data-labday': dayKey });
+        picker.append(h('span', { class: 'labdaylbl' }, rw.label + 'の採血日'));
+        const refreshDay = () => picker.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(String(draft[dayKey] == null ? '' : draft[dayKey]) === b.dataset.v)));
+        rw.days.forEach(d => picker.append(h('button', { type: 'button', 'data-v': String(d), 'aria-pressed': 'false', onclick: () => {
+          draft[dayKey] = String(draft[dayKey] == null ? '' : draft[dayKey]) === String(d) ? '' : d; refreshDay(); onDraftChange();
+        } }, d + '日目')));
+        picker.append(errSlot(errBox, dayKey));
+        refreshDay(); grid.append(picker);
+      }
     });
     wrap.append(grid);
   } else if (f.type === 'rom') {
@@ -1340,7 +1381,7 @@ function calcNote() {
   return h('div', { class: 'calcnote', 'data-calcnote': 'labs' },
     h('div', null, h('b', null, '理想体重（Lorentz）'), '：男性 ＝ 身長 − 100 − (身長 − 150) / 4、女性 ＝ 身長 − 100 − (身長 − 150) / 2.5'),
     h('div', null, h('b', null, '循環血液量（Nadler）'), '：男性 ＝ 0.3669 × 身長(m)³ + 0.03219 × 体重 + 0.6041、女性 ＝ 0.3561 × 身長(m)³ + 0.03308 × 体重 + 0.1833 (L)'),
-    h('div', null, h('b', null, 'Gross出血量'), ' ＝ 循環血液量 × (術前Hct − 術後Hct) / ((術前Hct + 術後Hct) / 2)'),
+    h('div', null, h('b', null, 'Gross出血量'), ' ＝ 循環血液量 × (術前Hct − 術後Hct) / ((術前Hct + 術後Hct) / 2)。輸血があった場合、Gross出血量は実際より過小評価されます。'),
     h('div', null, h('b', null, 'GNRI（術前）'), ' ＝ 14.89 × 術前Alb + 41.7 × (体重 / 理想体重)。体重 ＞ 理想体重のときは 体重 / 理想体重 ＝ 1。体重は患者情報の体重を使用。区分：98以上 リスクなし、92〜97 軽度、82〜91 中等度、82未満 高度'),
     h('div', { class: 'calcref' }, '出典：Lorentz式／Nadler SB et al. Surgery 1962／Gross JB. Anesthesiology 1983／Bouillanne O et al. Am J Clin Nutr 2005'));
 }
@@ -1369,10 +1410,12 @@ function exportColumns() {
     else cols.push({ head, get: r => { const s = dispVal(r, f.key); return f.numericExport && /^\d+(\.\d+)?$/.test(s) ? num(s) : str(s); } });
   });
   // v2.16〜: 追加項目 (術前Hct・術後採血・自動計算値) は既存の列順を変えないよう末尾に追加
-  tail.forEach(f => {
+  const orderedTail = tail.filter(f => !f.exportLast).concat(tail.filter(f => f.exportLast));
+  orderedTail.forEach(f => {
     if (f.type === 'labgrid') f.parts.forEach(p => cols.push({ head: p.exportHeader, get: r => num(r[p.key]) }));
     else if (f.type === 'computed') cols.push({ head: f.exportLabel || f.label, get: r => num(computeVal(r, f)) });
     else if (f.compute === 'eqState') cols.push({ head: f.exportLabel || f.label, get: r => { const v = computeVal(r, f); return v == null ? null : { t: 's', v: String(v), z: '@' }; } });   // 文字列として保持
+    else if (f.enableWhen) cols.push({ head: f.exportLabel || f.label, get: r => r[f.enableWhen.key] === f.enableWhen.value ? num(r[f.key]) : null });
     else if (f.type === 'choice') cols.push({ head: f.exportLabel || f.label, get: r => { const s = dispVal(r, f.key); return f.numericExport && /^\d+(\.\d+)?$/.test(s) ? num(s) : str(s); } });
     else cols.push({ head: f.exportLabel || f.label, get: r => num(r[f.key]) });
   });
