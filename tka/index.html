@@ -246,6 +246,9 @@ input[type=password]:focus{outline:3px solid rgba(11,99,197,.28);border-color:va
 .ms-actions{display:flex;justify-content:flex-end;margin-top:10px}
 .ms-done{font:inherit;font-weight:700;min-height:44px;min-width:120px;padding:0 18px;border:0;border-radius:10px;background:var(--accent);color:#fff}
 @media (min-width:600px){.ms-list{grid-template-columns:1fr 1fr}}
+
+.field[hidden]{display:none!important}
+@media (min-width:720px){.grid2>.field.cond-col-1{grid-column:1}.grid2>.field.cond-col-2{grid-column:2}}
 </style>
 </head>
 <body>
@@ -279,7 +282,7 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
    ===================================================================== */
 const CONFIG = {
   appTitle: 'TKA 患者データ',
-  appVersion: '2.20',
+  appVersion: '2.21',
   sheetName: 'TKA',
   exportTitleCell: 'TKA',
   dateFormat: 'yyyy/mm/dd',
@@ -314,6 +317,8 @@ const CONFIG = {
     { key: 'kl', label: 'KL分類', type: 'choice', section: '患者情報', options: ['0', 'I', 'II', 'III', 'IV'] },
     { key: 'fta', label: 'FTA', type: 'number', section: '患者情報', unit: '°', decimal: true, signed: true },
     { key: 'hka', label: 'HKA', type: 'number', section: '患者情報', unit: '°', decimal: true, signed: true },
+    { key: 'mikulicz', label: 'ミクリッツ%', type: 'number', section: '患者情報', wide: true, unit: '%', decimal: true, signed: true, min: -50, max: 150, maxDecimals: 1, showHint: true,
+      hint: "下肢機能軸の通過点（脛骨内側端0%・外側端100%）", exportTail: true, exportXray: true, exportV221: true, exportLabel: '術前_ミクリッツ(%)' },
     { key: 'mldfa', label: 'mLDFA', type: 'number', section: '患者情報', unit: '°', decimal: true, signed: true },
     { key: 'mpta', label: 'MPTA', type: 'number', section: '患者情報', unit: '°', decimal: true, signed: true },
     { key: 'pts', label: 'PTA（posterior tibial slope）', type: 'number', section: '患者情報', unit: '°', decimal: true, signed: true },
@@ -376,6 +381,10 @@ const CONFIG = {
     { subhead: '術直後レントゲン', section: '手術情報' },
     { key: 'xrayFemurAlign', label: '大腿骨アライメント', type: 'choice', section: '手術情報', options: ['良好', '不良'], exportTail: true, exportXray: true, exportLabel: '術直後_大腿骨アライメント' },
     { key: 'xrayTibiaAlign', label: '脛骨アライメント', type: 'choice', section: '手術情報', options: ['良好', '不良'], exportTail: true, exportXray: true, exportLabel: '術直後_脛骨アライメント' },
+    { key: 'xrayFemurAlignDetail', label: '大腿骨アライメント不良の内容', type: 'textarea', section: '手術情報', rows: 2, placeholder: '自由記載', showIf: { key: 'xrayFemurAlign', value: '不良' }, showIfCol: 1, exportTail: true, exportXray: true, exportV221: true, exportLabel: '術直後_大腿骨アライメント不良_内容' },
+    { key: 'xrayTibiaAlignDetail', label: '脛骨アライメント不良の内容', type: 'textarea', section: '手術情報', rows: 2, placeholder: '自由記載', showIf: { key: 'xrayTibiaAlign', value: '不良' }, showIfCol: 2, exportTail: true, exportXray: true, exportV221: true, exportLabel: '術直後_脛骨アライメント不良_内容' },
+    { key: 'xrayFta', label: 'FTA', type: 'number', section: '手術情報', unit: '°', decimal: true, signed: true, exportTail: true, exportXray: true, exportV221: true, exportLabel: '術直後_FTA(°)' },
+    { key: 'xrayHka', label: 'HKA', type: 'number', section: '手術情報', unit: '°', decimal: true, signed: true, exportTail: true, exportXray: true, exportV221: true, exportLabel: '術直後_HKA(°)' },
     { key: 'xrayMikulicz', label: 'ミクリッツ%', type: 'number', section: '手術情報', wide: true, unit: '%', decimal: true, signed: true, min: -50, max: 150, maxDecimals: 1, showHint: true,
       hint: '下肢機能軸の通過点（脛骨内側端0%・外側端100%）', exportTail: true, exportXray: true, exportLabel: '術直後_ミクリッツ(%)' }
   ],
@@ -448,8 +457,13 @@ const CONFIG = {
     { key: 'revision', label: '再置換', type: 'choice', wide: true, options: ['なし', 'あり'], textWhen: 'あり', textMode: 'append', textType: 'date', textLabel: '再置換日' },
     // EQ-5D-3L (v2.16〜): 術前・術後1年のみ。紙の質問票からの転記 (領域名と水準 1〜3 のみ)。健康状態 (5桁) と効用値 (日本版換算表) は自動計算。
     // Excelでは既存の列順を変えないよう末尾に出力 (exportTail)。
-    { eqHead: '経過レントゲン評価', timepoints: ['w6', 'm3', 'm6', 'y1', 'y2'] },
-    { key: 'xrayImplantLoose', label: 'インプラントloosening', exportLabel: 'インプラントloosening', type: 'choice', wide: true, options: ['なし', 'あり'], timepoints: ['w6', 'm3', 'm6', 'y1', 'y2'], exportTail: true, exportXray: true },
+    { eqHead: '経過レントゲン評価（コンポーネント別loosening・周囲所見）', timepoints: ['w6', 'm3', 'm6', 'y1', 'y2'] },
+    { key: 'xrayFemurComp', label: '大腿骨コンポーネント', exportLabel: '大腿骨コンポーネント所見', type: 'checks', dropdown: true, wide: true, exclusive: ["なし"],
+      options: ["なし", "Radiolucent line（2mm未満）", "Radiolucent line（2mm以上）", "Radiolucent lineの進行", "Osteolysis（骨溶解）", "コンポーネントの沈下・移動", "コンポーネントの傾き変化", "セメント破損", "Stress shielding", "その他"], optionLabels: { 'その他': 'その他（自由記載）' }, timepoints: ['w6', 'm3', 'm6', 'y1', 'y2'], exportTail: true, exportXray: true, exportV221: true, legacyImplantLoose: true },
+    { key: 'xrayTibiaComp', label: '脛骨コンポーネント', exportLabel: '脛骨コンポーネント所見', type: 'checks', dropdown: true, wide: true, exclusive: ["なし"],
+      options: ["なし", "Radiolucent line（2mm未満）", "Radiolucent line（2mm以上）", "Radiolucent lineの進行", "Osteolysis（骨溶解）", "コンポーネントの沈下・移動", "コンポーネントの傾き変化", "セメント破損", "Stress shielding", "その他"], optionLabels: { 'その他': 'その他（自由記載）' }, timepoints: ['w6', 'm3', 'm6', 'y1', 'y2'], exportTail: true, exportXray: true, exportV221: true },
+    { key: 'xrayPatellaComp', label: '膝蓋骨コンポーネント', exportLabel: '膝蓋骨コンポーネント所見', type: 'checks', dropdown: true, wide: true, exclusive: ["なし", "置換なし"],
+      options: ["なし", "置換なし", "Radiolucent line", "Osteolysis（骨溶解）", "コンポーネントの移動・脱転", "膝蓋骨骨折", "膝蓋骨傾斜・亜脱臼", "その他"], optionLabels: { 'その他': 'その他（自由記載）' }, timepoints: ['w6', 'm3', 'm6', 'y1', 'y2'], exportTail: true, exportXray: true, exportV221: true },
     { eqHead: 'EQ-5D-3L', timepoints: ['pre', 'y1'] },
     { key: 'eqMo', label: '移動の程度', exportLabel: 'EQ5D_移動', type: 'choice', wide: true, options: ['1', '2', '3'], timepoints: ['pre', 'y1'], exportTail: true, numericExport: true },
     { key: 'eqSc', label: '身の回りの管理', exportLabel: 'EQ5D_身の回り', type: 'choice', wide: true, options: ['1', '2', '3'], timepoints: ['pre', 'y1'], exportTail: true, numericExport: true },
@@ -470,6 +484,8 @@ const CONFIG = {
   ],
   listFilters: [ { key: 'dx', label: '診断名' }, { key: 'insert', label: 'インサート' } ],
   // 旧形式 (v1) 固有の変換。共通の変換 (既往歴・骨密度・可動域→術前) はエンジン側。
+  retainKeys: ['w6', 'm3', 'm6', 'y1', 'y2'].map(tp => tp + '_xrayImplantLoose'),   // v2.20 の旧項目：JSONに保持
+  exportV221Order: ['mikulicz', 'xrayFta', 'xrayHka', 'xrayFemurAlignDetail', 'xrayTibiaAlignDetail'],
   migrateV1(r) {
     if (r.implant != null) { if (!r.implantName) r.implantName = r.implant; delete r.implant; }
     if (r.cement != null) {
@@ -924,7 +940,11 @@ function sortByOptions(arr, opts) { return arr.slice().sort((a, b) => { const ia
 // 入力下書き/外部データ → 保存形式 (空は省略, 数値は数値化)
 function normalize(d) {
   const o = { uid: d.uid, createdAt: d.createdAt, updatedAt: d.updatedAt, _v: SCHEMA_V };
+  for (const k of (CONFIG.retainKeys || [])) {
+    if (d[k] != null && d[k] !== '') o[k] = d[k];
+  }
   for (const f of FIELDS) {
+    if (f.showIf && d[f.showIf.key] !== f.showIf.value) continue;
     if (isParts(f)) { f.parts.forEach(p => { const n = parseNum(d[p.key]); if (n != null && !Number.isNaN(n)) o[p.key] = n; });
       if (f.legacy) { const lv = d[f.legacy.key]; if (!isEmpty(lv)) o[f.legacy.key] = String(lv).trim(); }
       continue; }
@@ -939,7 +959,12 @@ function normalize(d) {
       let a = d[f.key]; if (typeof a === 'string') a = a.split(/[、,]/);
       if (Array.isArray(a)) {
         a = [...new Set(a.map(x => String(x).trim()).filter(Boolean))];
-        if (a.length > 1 && a.includes(f.exclusive)) a = a.filter(x => x !== f.exclusive);
+        if (Array.isArray(f.exclusive)) {
+        if (a.length > 1) {
+          const rest = a.filter(x => !f.exclusive.includes(x));
+          a = rest.length ? rest : a.slice(0, 1);
+        }
+      } else if (a.length > 1 && a.includes(f.exclusive)) a = a.filter(x => x !== f.exclusive);
         if (a.length) o[f.key] = sortByOptions(a, f.options);
         const t = String(d[f.key + '_text'] || '').trim();
         if (a.includes('その他') && t) o[f.key + '_text'] = t;
@@ -985,6 +1010,7 @@ function validate(d, uid) {
   return errs;
 }
 function hasTpData(rec, tpKey) {
+  if ((CONFIG.retainKeys || []).some(k => k.startsWith(tpKey + '_') && !isEmpty(rec[k]))) return true;
   return FIELDS.some(f => f.tp === tpKey && (isParts(f) ? (f.parts.some(p => !isEmpty(rec[p.key])) || !!(f.legacy && !isEmpty(rec[f.legacy.key]))) : !isEmpty(rec[f.key])));
 }
 function tpBadges(rec) {
@@ -1303,7 +1329,7 @@ function buildField(f, errBox) {
     const el = h('input', { type: 'date', id, value: draft[f.key] || '' }); bind(el, f.key);
     wrap.append(lbl(id), el);
   } else if (f.type === 'textarea') {
-    const el = h('textarea', { id, rows: '3', value: draft[f.key] || '', placeholder: f.placeholder }); bind(el, f.key);
+    const el = h('textarea', { id, rows: String(f.rows || 3), value: draft[f.key] || '', placeholder: f.placeholder }); bind(el, f.key);
     wrap.append(lbl(id), el);
   } else if (f.type === 'choice') {
     const seg = h('div', { class: 'seg', role: 'group', 'aria-label': f.label });
@@ -1358,8 +1384,9 @@ function buildField(f, errBox) {
       c.addEventListener('change', () => {
         let a = draft[f.key].slice();
         if (c.checked) {
-          if (o === f.exclusive) a = [o];
-          else a = a.filter(v => v !== f.exclusive).concat([o]);
+          const ex = Array.isArray(f.exclusive) ? f.exclusive : [f.exclusive];
+          if (ex.includes(o)) a = [o];
+          else a = a.filter(v => !ex.includes(v)).concat([o]);
         } else a = a.filter(v => v !== o);
         draft[f.key] = sortByOptions(a, f.options);
         refresh(); onDraftChange();
@@ -1373,6 +1400,7 @@ function buildField(f, errBox) {
     toggle.addEventListener('click', () => setOpen(panel.hidden));
     box.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) { setOpen(false); toggle.focus(); } });
     wrap.append(h('div', { class: 'lbl' }, f.label, h('span', { class: 'lnote' }, '複数選択可')), box);
+    if (f.legacyImplantLoose && !isEmpty(draft[f.tp + '_xrayImplantLoose'])) wrap.prepend(h('div', { class: 'legacynote', 'data-legacy-implant': f.tp }, '旧データ：インプラントloosening ' + String(draft[f.tp + '_xrayImplantLoose']) + '（部位未分類のままJSONに保持）'));
     refresh();
   } else if (f.type === 'checks') {
     const seg = h('div', { class: 'seg checks', role: 'group', 'aria-label': f.label + '（複数選択可）' });
@@ -1449,7 +1477,21 @@ function buildField(f, errBox) {
     });
     wrap.append(lbl(null), row, f.parts.some(p => p.signed !== false) ? h('div', { class: 'hint' }, f.hint || '伸展制限・過伸展は「±」でマイナス表記（例: -5）') : null);
   }
+  if (f.showIf) addConditionalField(f, wrap);
   return wrap;
+}
+function addConditionalField(f, wrap) {
+  const el = wrap.querySelector('textarea, input');
+  if (f.showIfCol) wrap.classList.add('cond-col-' + f.showIfCol);
+  const upd = () => {
+    const on = draft[f.showIf.key] === f.showIf.value;
+    wrap.hidden = !on;
+    if (!on) {
+      delete draft[f.key];
+      if (el && el.value) el.value = '';
+    }
+  };
+  formHooks.push(upd); upd();
 }
 async function saveForm(errBox) {
   const errs = validate(draft, formUid);
@@ -1504,11 +1546,13 @@ function exportColumns() {
     else cols.push({ head, get: r => { const s = dispVal(r, f.key); return f.numericExport && /^\d+(\.\d+)?$/.test(s) ? num(s) : str(s); } });
   });
   // v2.16〜: 追加項目 (術前Hct・術後採血・自動計算値) は既存の列順を変えないよう末尾に追加
-  const orderedTail = tail.filter(f => !f.exportLast && !f.exportXray).concat(tail.filter(f => f.exportLast), tail.filter(f => f.exportXray));
+  const oldTail = tail.filter(f => !f.exportV221);
+  const orderedTail = oldTail.filter(f => !f.exportLast && !f.exportXray).concat(oldTail.filter(f => f.exportLast), oldTail.filter(f => f.exportXray), tail.filter(f => f.exportV221).sort((a, b) => { const o = CONFIG.exportV221Order || []; const ia = o.indexOf(a.key), ib = o.indexOf(b.key); return (ia < 0 ? o.length : ia) - (ib < 0 ? o.length : ib); }));
   orderedTail.forEach(f => {
     if (f.type === 'labgrid') f.parts.forEach(p => cols.push({ head: p.exportHeader, get: r => num(r[p.key]) }));
     else if (f.type === 'computed') cols.push({ head: f.exportLabel || f.label, get: r => num(computeVal(r, f)) });
     else if (f.compute === 'eqState') cols.push({ head: f.exportLabel || f.label, get: r => { const v = computeVal(r, f); return v == null ? null : { t: 's', v: String(v), z: '@' }; } });   // 文字列として保持
+    else if (f.showIf) cols.push({ head: f.exportLabel || f.label, get: r => r[f.showIf.key] === f.showIf.value ? str(r[f.key]) : null });
     else if (f.enableWhen) cols.push({ head: f.exportLabel || f.label, get: r => r[f.enableWhen.key] === f.enableWhen.value ? num(r[f.key]) : null });
     else if (f.type === 'checks' && f.dropdown) {
       cols.push({ head: f.exportLabel || f.label, get: r => str(Array.isArray(r[f.key]) ? r[f.key].join('、') : '') });
