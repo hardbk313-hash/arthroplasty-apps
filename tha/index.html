@@ -193,6 +193,27 @@ input[type=password]:focus{outline:3px solid rgba(11,99,197,.28);border-color:va
 .pl-dialog .pl-title{margin-bottom:12px}
 .lockbtn{flex:none;background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:10px;min-height:40px;padding:0 10px;font-size:15px;font-weight:600;white-space:nowrap}
 @media (max-width:360px){.lockbtn{font-size:14px;padding:0 8px}.topbar{gap:8px}.topbar h1{font-size:17px}.topbar .back{padding:0 10px}}
+
+/* ---- v2.16: 術後採血グリッド・GNRIリスク区分・計算式注記 ---- */
+.labgrid{grid-column:1/-1;display:grid;grid-template-columns:4.8em repeat(7,minmax(0,1fr));gap:8px 6px;align-items:start;margin-top:4px}
+.labhead{font-weight:600;font-size:14px;color:var(--muted);text-align:center;align-self:end;line-height:1.3}
+.labhead .unit{display:block;font-size:11.5px;margin-left:0}
+.labtp{font-weight:700;font-size:15px;white-space:nowrap;padding-top:12px}
+.labcell input{min-width:0;width:100%;padding-left:6px;padding-right:4px;text-align:center}
+.labclbl{display:none}
+.risktag{display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;font-size:13px;font-weight:700;white-space:nowrap;background:#e6f4ea;color:#1e6b34}
+.risktag[data-level="1"]{background:#fff6df;color:#7a5200}
+.risktag[data-level="2"]{background:#fdebd9;color:#8a3d00}
+.risktag[data-level="3"]{background:#fbe3e3;color:#a12020}
+.calcnote{grid-column:1/-1;margin-top:10px;padding:10px 12px;border-radius:10px;background:#f7f9fb;border:1px solid var(--line);font-size:13px;line-height:1.6;color:#4a5566}
+.calcnote .calcref{margin-top:4px;color:var(--muted)}
+@media (max-width:699px){
+  .labgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px}
+  .labcorner,.labhead{display:none}
+  .labtp{grid-column:1/-1;padding:8px 10px;margin-top:6px;border-left:4px solid var(--accent);background:#f1f4f8;border-radius:6px;color:var(--accent-d)}
+  .labclbl{display:block;font-weight:600;font-size:14px;margin-bottom:3px}
+  .labcell input{text-align:left;padding-left:10px}
+}
 </style>
 </head>
 <body>
@@ -226,7 +247,7 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
    ===================================================================== */
 const CONFIG = {
   appTitle: 'THA 患者データ',
-  appVersion: '2.15',
+  appVersion: '2.16',
   sheetName: 'THA',
   exportTitleCell: 'THA',
   dateFormat: 'yyyy/mm/dd',
@@ -236,7 +257,7 @@ const CONFIG = {
   passLockKey: 'tha_passlock_v1',
   backupId: 'tha-patient-data',
   filePrefix: 'THA',
-  sections: ['患者情報', '手術情報', '評価'],
+  sections: ['患者情報', '手術情報', '術後採血', '評価'],
   evalSection: '評価',
   fields: [
     // ---- 患者情報 ----
@@ -270,6 +291,8 @@ const CONFIG = {
     { subhead: '採血データ（必須）', section: '患者情報' },
     { key: 'wbc', label: 'WBC', type: 'number', section: '患者情報', unit: '/μL', decimal: true, min: 0, half: true },
     { key: 'hb', label: 'Hb', type: 'number', section: '患者情報', unit: 'g/dL', decimal: true, min: 0, half: true },
+    // 術前Hct (v2.16〜): Gross出血量の計算に使用。Excelでは既存の列順を変えないよう末尾に出力 (exportTail)。
+    { key: 'hct', label: 'Hct', type: 'number', section: '患者情報', unit: '%', decimal: true, min: 0, max: 100, half: true, exportTail: true, exportLabel: '術前_Hct(%)' },
     { key: 'plt', label: 'Plt', type: 'number', section: '患者情報', unit: '×10⁴/μL', decimal: true, min: 0, half: true },
     { key: 'fbs', label: '空腹時血糖', type: 'number', section: '患者情報', unit: 'mg/dL', decimal: true, min: 0, half: true },
     { key: 'iri', label: 'IRI', type: 'number', section: '患者情報', unit: 'μU/mL', decimal: true, min: 0, half: true },
@@ -320,6 +343,36 @@ const CONFIG = {
       options: ['セラミック', 'メタル(CoCr)', 'オキシニウム', 'その他'], textWhen: 'その他', textMode: 'replace', textPlaceholder: '骨頭材質を入力' },
     { key: 'los', label: '入院期間', type: 'number', section: '手術情報', unit: '日', min: 0, integer: true },
     { key: 'transfer', label: '転院の有無', type: 'choice', section: '手術情報', options: ['なし', 'あり'] },
+  ],
+  // ---- v2.16〜: 術後採血 (術翌日・術後1週・術後2週) と自動計算 (理想体重 Lorentz / 循環血液量 Nadler / Gross出血量 / GNRI)
+  // 画面では「手術情報」と「評価」の間の「術後採血」セクションに表示。Excelでは既存の列順を変えないよう全列の末尾に出力 (exportTail)。
+  postOpFields: [
+    { key: 'postlabs', type: 'labgrid', section: '術後採血', wide: true, exportTail: true,
+      cols: [
+        { key: 'wbc', label: 'WBC', unit: '/μL', min: 0 },
+        { key: 'hb',  label: 'Hb',  unit: 'g/dL', min: 0 },
+        { key: 'hct', label: 'Hct', unit: '%', min: 0, max: 100 },
+        { key: 'plt', label: 'Plt', unit: '×10⁴/μL', min: 0 },
+        { key: 'crp', label: 'CRP', unit: 'mg/dL', min: 0 },
+        { key: 'cpk', label: 'CPK', unit: 'U/L', min: 0 },
+        { key: 'alb', label: 'Alb', unit: 'g/dL', min: 0 }
+      ],
+      rows: [
+        { key: 'pod1', label: '術翌日' },
+        { key: 'pw1',  label: '術後1週' },
+        { key: 'pw2',  label: '術後2週' }
+      ] },
+    { subhead: '自動計算（理想体重・循環血液量・Gross出血量・GNRI）', section: '術後採血' },
+    { key: 'ibw', label: '理想体重（Lorentz）', type: 'computed', compute: 'ibw', decimals: 1, unit: 'kg', section: '術後採血', half: true, exportTail: true, exportLabel: '理想体重_Lorentz(kg)', hint: '性別・身長から自動計算' },
+    { key: 'bv', label: '循環血液量（Nadler）', type: 'computed', compute: 'nadler', decimals: 0, unit: 'mL', section: '術後採血', half: true, exportTail: true, exportLabel: '循環血液量_Nadler(mL)', hint: '性別・身長・体重から自動計算' },
+    { key: 'eblPod1', label: 'Gross出血量（術翌日）', type: 'computed', compute: 'gross', postTp: 'pod1', decimals: 0, unit: 'mL', section: '術後採血', half: true, exportTail: true, exportLabel: 'Gross出血量_術翌日(mL)', hint: '循環血液量・術前Hct・術翌日Hctから自動計算' },
+    { key: 'eblPw1', label: 'Gross出血量（術後1週）', type: 'computed', compute: 'gross', postTp: 'pw1', decimals: 0, unit: 'mL', section: '術後採血', half: true, exportTail: true, exportLabel: 'Gross出血量_術後1週(mL)', hint: '循環血液量・術前Hct・術後1週Hctから自動計算' },
+    { key: 'eblPw2', label: 'Gross出血量（術後2週）', type: 'computed', compute: 'gross', postTp: 'pw2', decimals: 0, unit: 'mL', section: '術後採血', half: true, exportTail: true, exportLabel: 'Gross出血量_術後2週(mL)', hint: '循環血液量・術前Hct・術後2週Hctから自動計算' },
+    { key: 'gnriPre', label: 'GNRI（術前）', type: 'computed', compute: 'gnri', albKey: 'alb', decimals: 1, section: '術後採血', half: true, exportTail: true, exportLabel: 'GNRI_術前', risk: true, hint: '術前Alb・体重・理想体重から自動計算' },
+    { key: 'gnriPod1', label: 'GNRI（術翌日）', type: 'computed', compute: 'gnri', albKey: 'pod1_alb', decimals: 1, section: '術後採血', half: true, exportTail: true, exportLabel: 'GNRI_術翌日', risk: true, hint: '術翌日Alb・体重・理想体重から自動計算' },
+    { key: 'gnriPw1', label: 'GNRI（術後1週）', type: 'computed', compute: 'gnri', albKey: 'pw1_alb', decimals: 1, section: '術後採血', half: true, exportTail: true, exportLabel: 'GNRI_術後1週', risk: true, hint: '術後1週Alb・体重・理想体重から自動計算' },
+    { key: 'gnriPw2', label: 'GNRI（術後2週）', type: 'computed', compute: 'gnri', albKey: 'pw2_alb', decimals: 1, section: '術後採血', half: true, exportTail: true, exportLabel: 'GNRI_術後2週', risk: true, hint: '術後2週Alb・体重・理想体重から自動計算' },
+    { note: 'calc', section: '術後採血' }
   ],
   timepoints: [
     { key: 'pre', label: '術前', tab: '術前',      prefix: '術前',  short: '術前' },
@@ -567,6 +620,16 @@ const SCHEMA_V = 2;   // 保存データ形式のバージョン (v1 = 2026/12 �
 /* ---------------- CONFIG展開: 評価項目 × 時期 → 平坦なフィールド一覧 ---------------- */
 const FIELDS = (function expand() {
   const out = CONFIG.fields.filter(f => f.key);
+  // v2.16〜: 術後採血セクションの項目 (術後採血グリッド・自動計算)。Excel出力では末尾 (exportTail)。
+  (CONFIG.postOpFields || []).forEach(pf => {
+    if (!pf.key) return;
+    const f = Object.assign({}, pf);
+    if (f.type === 'labgrid') {
+      f.parts = [].concat(...f.rows.map(rw => f.cols.map(c => ({ key: rw.key + '_' + c.key, label: c.label, unit: c.unit, min: c.min, max: c.max,
+        rowLabel: rw.label, exportHeader: rw.label + '_' + c.label + '(' + c.unit + ')' }))));
+    }
+    out.push(f);
+  });
   CONFIG.timepoints.forEach(tp => CONFIG.evalFields.forEach(ef => {
     // 評価項目に timepoints: ['m3', ...] を書くと、その時期だけに表示されます（省略時は全時期）。
     if (Array.isArray(ef.timepoints) && !ef.timepoints.includes(tp.key)) return;
@@ -586,7 +649,7 @@ const FIELDS = (function expand() {
 const FMAP = new Map(FIELDS.map(f => [f.key, f]));
 const F = key => FMAP.get(key);
 const ROM_BASE_KEYS = [].concat(...CONFIG.evalFields.filter(f => f.type === 'rom').map(f => f.parts.map(p => p.key)));
-const isParts = f => f.type === 'rom' || f.type === 'nums';   // 複数の数値欄を持つ項目 (可動域・骨密度)
+const isParts = f => f.type === 'rom' || f.type === 'nums' || f.type === 'labgrid';   // 複数の数値欄を持つ項目 (可動域・骨密度)
 
 /* ===== src/01_utils.js: ユーティリティ (DOM生成 h, 数値/日付整形, ファイル受け渡し) ===== */
 /* ---------------- ユーティリティ ---------------- */
@@ -665,6 +728,8 @@ function computeVal(rec, f) {
     const lg = corrCaLegacy(rec, f);
     return lg;
   }
+  // ---- v2.16〜: 理想体重 (Lorentz)・循環血液量 (Nadler)・Gross出血量・GNRI (Bouillanne)
+  if (f.compute === 'ibw' || f.compute === 'nadler' || f.compute === 'gross' || f.compute === 'gnri') return computeLab(rec, f);
   if (f.compute === 'menoYears') {
     const age = parseNum(rec.age);
     const m = parseMenoAge(rec.menopause);
@@ -672,6 +737,47 @@ function computeVal(rec, f) {
     return Math.round((age - m) * 10) / 10;
   }
   return null;
+}
+const numOk = v => { const n = parseNum(v); return n != null && !Number.isNaN(n) ? n : null; };
+const roundTo = (v, d) => { const p = Math.pow(10, d); return Math.round(v * p + Number.EPSILON * Math.abs(v) * p) / p; };
+function sexOf(rec) { return rec.sex === '男' ? 'M' : rec.sex === '女' ? 'F' : null; }
+// 理想体重 Lorentz: 男性 = 身長 − 100 − (身長 − 150)/4, 女性 = 身長 − 100 − (身長 − 150)/2.5  (身長 cm, kg)
+function idealWeight(rec) {
+  const sx = sexOf(rec), ht = numOk(rec.height);
+  if (!sx || ht == null || ht <= 0) return null;
+  const ibw = sx === 'M' ? ht - 100 - (ht - 150) / 4 : ht - 100 - (ht - 150) / 2.5;
+  return ibw > 0 ? ibw : null;
+}
+// 循環血液量 Nadler (L): 男性 = 0.3669 H^3 + 0.03219 W + 0.6041, 女性 = 0.3561 H^3 + 0.03308 W + 0.1833 (H: m, W: kg)
+function bloodVolumeL(rec) {
+  const sx = sexOf(rec), ht = numOk(rec.height), wt = numOk(rec.weight);
+  if (!sx || ht == null || wt == null || ht <= 0 || wt <= 0) return null;
+  const H = ht / 100;
+  return sx === 'M' ? 0.3669 * H * H * H + 0.03219 * wt + 0.6041 : 0.3561 * H * H * H + 0.03308 * wt + 0.1833;
+}
+function computeLab(rec, f) {
+  if (f.compute === 'ibw') { const v = idealWeight(rec); return v == null ? null : roundTo(v, 1); }
+  if (f.compute === 'nadler') { const v = bloodVolumeL(rec); return v == null ? null : Math.round(v * 1000); }
+  if (f.compute === 'gross') {
+    // Gross: 出血量 (mL) = 循環血液量 (mL) × (Hct術前 − Hct術後) / ((Hct術前 + Hct術後) / 2)
+    const bv = bloodVolumeL(rec), h0 = numOk(rec.hct), h1 = numOk(rec[f.postTp + '_hct']);
+    if (bv == null || h0 == null || h1 == null || h0 <= 0 || h1 <= 0 || h0 + h1 <= 0) return null;
+    const ebl = bv * 1000 * (h0 - h1) / ((h0 + h1) / 2);
+    return isFinite(ebl) ? Math.round(ebl) : null;
+  }
+  if (f.compute === 'gnri') {
+    // GNRI = 14.89 × Alb (g/dL) + 41.7 × (体重 / 理想体重)。体重 > 理想体重 のときは 体重/理想体重 = 1。体重は術前 (患者情報) の値。
+    const alb = numOk(rec[f.albKey]), wt = numOk(rec.weight), ibw = idealWeight(rec);
+    if (alb == null || alb < 0 || wt == null || wt <= 0 || ibw == null) return null;
+    const ratio = wt > ibw ? 1 : wt / ibw;
+    return roundTo(14.89 * alb + 41.7 * ratio, 1);
+  }
+  return null;
+}
+// GNRI リスク区分: ≥98 リスクなし, 92〜<98 軽度, 82〜<92 中等度, <82 高度 (表示値 = 小数1桁で判定)
+function gnriRisk(v) {
+  if (v == null) return '';
+  return v >= 98 ? 'リスクなし' : v >= 92 ? '軽度リスク' : v >= 82 ? '中等度リスク' : '高度リスク';
 }
 function corrCaLegacy(rec, f) {
   if (!f.legacyKey) return null;
@@ -771,7 +877,7 @@ function validate(d, uid) {
       else if (p.integer && !Number.isInteger(n)) errs[p.key] = '整数で入力してください';
       else {
         const lo = p.min != null ? p.min : (f.type === 'nums' && !p.rowLabel ? f.min : null), hi = p.max != null ? p.max : (f.type === 'nums' && !p.rowLabel ? f.max : null);
-        if ((f.type === 'number' || f.type === 'nums') && ((lo != null && n < lo) || (hi != null && n > hi))) errs[p.key] = lo != null && hi != null ? lo + '〜' + hi + 'の範囲で入力してください' : (lo != null ? lo + '以上で入力してください' : hi + '以下で入力してください');
+        if ((f.type === 'number' || f.type === 'nums' || f.type === 'labgrid') && ((lo != null && n < lo) || (hi != null && n > hi))) errs[p.key] = lo != null && hi != null ? lo + '〜' + hi + 'の範囲で入力してください' : (lo != null ? lo + '以上で入力してください' : hi + '以下で入力してください');
       }
     });
   }
@@ -990,8 +1096,11 @@ function showForm(uid) {
   document.title = (isNew ? '新規登録' : '編集') + ' | ' + CONFIG.appTitle;
   const errBox = {};
   const sections = CONFIG.sections.map(sec => {
-    if (sec !== CONFIG.evalSection) return h('div', { class: 'card', 'data-section': sec }, h('h2', null, sec),
-      h('div', { class: 'grid2' + (sec === '患者情報' ? ' patient' : '') }, [].concat(...CONFIG.fields.filter(f => f.section === sec && !f.tp).map(f => f.key ? [buildField(F(f.key), errBox)] : [h('div', { class: 'subhead', 'data-subhead': f.subhead }, f.subhead)]))));
+    if (sec !== CONFIG.evalSection) {
+      const list = sec === '術後採血' ? (CONFIG.postOpFields || []) : CONFIG.fields.filter(f => f.section === sec && !f.tp);
+      return h('div', { class: 'card', 'data-section': sec }, h('h2', null, sec),
+        h('div', { class: 'grid2' + (sec === '患者情報' || sec === '術後採血' ? ' patient' : '') }, [].concat(...list.map(f => f.key ? [buildField(F(f.key), errBox)] : f.note ? [calcNote()] : [h('div', { class: 'subhead', 'data-subhead': f.subhead }, f.subhead)]))));
+    }
     const tabs = h('div', { class: 'tptabs', role: 'tablist', 'aria-label': '評価時期' }, CONFIG.timepoints.map(tp =>
       h('button', { type: 'button', role: 'tab', 'data-tab': tp.key, id: 'tab_' + tp.key, 'aria-selected': 'false', onclick: () => setTab(tp.key), title: tp.label, 'aria-label': tp.label }, tp.tab || tp.label, h('span', { class: 'dot', 'data-dot': tp.key }))));
     const panels = CONFIG.timepoints.map(tp => h('div', { class: 'grid2 tppanel', role: 'tabpanel', 'data-tp-panel': tp.key, hidden: true },
@@ -1047,9 +1156,10 @@ function buildField(f, errBox) {
   } else if (f.type === 'computed') {
     const out = h('div', { class: 'computed', id, 'aria-live': 'polite' });
     const note = f.compute === 'corrCa' ? h('div', { class: 'legacynote', 'data-legacy-note': f.key, hidden: true }) : null;
-    const upd = () => { out.textContent = fmtComputed(computeVal(draft, f), f); if (note) { const lg = corrCaIsLegacy(draft, f); note.hidden = !lg; note.textContent = lg ? '旧データ（手入力の補正Ca）' : ''; } };
+    const risk = f.risk ? h('span', { class: 'risktag', 'data-risk': f.key, hidden: true }) : null;
+    const upd = () => { const v = computeVal(draft, f); out.textContent = fmtComputed(v, f); if (risk) { const t = gnriRisk(v); risk.textContent = t; risk.hidden = !t; risk.dataset.level = v == null ? '' : v >= 98 ? '0' : v >= 92 ? '1' : v >= 82 ? '2' : '3'; } if (note) { const lg = corrCaIsLegacy(draft, f); note.hidden = !lg; note.textContent = lg ? '旧データ（手入力の補正Ca）' : ''; } };
     formHooks.push(upd);
-    [lbl(null), h('div', { class: 'inline' }, out, f.unit ? h('span', { class: 'unit' }, f.unit) : null), note, f.hint ? h('div', { class: 'hint' }, f.hint) : null].forEach(x => { if (x) wrap.append(x); });
+    [lbl(null), h('div', { class: 'inline' }, out, f.unit ? h('span', { class: 'unit' }, f.unit) : null, risk), note, f.hint ? h('div', { class: 'hint' }, f.hint) : null].forEach(x => { if (x) wrap.append(x); });
   } else if (f.type === 'select') {
     // プルダウン (v2.12〜)。プリセット + 「その他」(自由記載)。値は従来どおり同じキーに文字列で保存する。
     const cur = draft[f.key] != null ? String(draft[f.key]) : '';
@@ -1138,6 +1248,21 @@ function buildField(f, errBox) {
       wrap.append(lbl(null), row);
     }
     if (f.hint) wrap.append(h('div', { class: 'hint' }, f.hint)); if (legacy) wrap.append(legacy);
+  } else if (f.type === 'labgrid') {
+    // 術後採血 (v2.16〜): 行 = 時期 (術翌日・術後1週・術後2週) × 列 = 項目。狭い画面では時期ごとのブロック表示。
+    const grid = h('div', { class: 'labgrid', role: 'group', 'aria-label': '術後採血' });
+    grid.append(h('div', { class: 'labcorner', 'aria-hidden': 'true' }), ...f.cols.map(c => h('div', { class: 'labhead' }, c.label, h('span', { class: 'unit' }, '(' + c.unit + ')'))));
+    f.rows.forEach(rw => {
+      grid.append(h('div', { class: 'labtp' }, rw.label));
+      f.cols.forEach(c => {
+        const key = rw.key + '_' + c.key;
+        const el = h('input', { type: 'number', id: 'f_' + key, inputmode: 'decimal', min: c.min, max: c.max, step: 'any', value: draft[key] != null ? draft[key] : '', enterkeyhint: 'done',
+          'aria-label': rw.label + ' ' + c.label + ' (' + c.unit + ')' });
+        bind(el, key);
+        grid.append(h('div', { class: 'labcell' }, h('div', { class: 'labclbl', 'aria-hidden': 'true' }, c.label, h('span', { class: 'unit' }, '(' + c.unit + ')')), el, errSlot(errBox, key)));
+      });
+    });
+    wrap.append(grid);
   } else if (f.type === 'rom') {
     const row = h('div', { class: 'romrow' });
     f.parts.forEach(p => {
@@ -1169,6 +1294,16 @@ async function saveForm(errBox) {
   showList(); toast('保存しました');
 }
 
+// 計算式の注記 (v2.16〜)
+function calcNote() {
+  return h('div', { class: 'calcnote', 'data-calcnote': 'labs' },
+    h('div', null, h('b', null, '理想体重（Lorentz）'), '：男性 ＝ 身長 − 100 − (身長 − 150) / 4、女性 ＝ 身長 − 100 − (身長 − 150) / 2.5'),
+    h('div', null, h('b', null, '循環血液量（Nadler）'), '：男性 ＝ 0.3669 × 身長(m)³ + 0.03219 × 体重 + 0.6041、女性 ＝ 0.3561 × 身長(m)³ + 0.03308 × 体重 + 0.1833 (L)'),
+    h('div', null, h('b', null, 'Gross出血量'), ' ＝ 循環血液量 × (術前Hct − 術後Hct) / ((術前Hct + 術後Hct) / 2)'),
+    h('div', null, h('b', null, 'GNRI'), ' ＝ 14.89 × Alb + 41.7 × (体重 / 理想体重)。体重 ＞ 理想体重のときは 体重 / 理想体重 ＝ 1。体重は患者情報の体重を使用。区分：98以上 リスクなし、92〜97 軽度、82〜91 中等度、82未満 高度'),
+    h('div', { class: 'calcref' }, '出典：Lorentz式／Nadler SB et al. Surgery 1962／Gross JB. Anesthesiology 1983／Bouillanne O et al. Am J Clin Nutr 2005'));
+}
+
 /* ===== src/08_excel.js: Excel出力 ===== */
 /* ---------------- Excel出力 ---------------- */
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -1176,7 +1311,9 @@ function exportColumns() {
   const cols = [];
   const num = v => (v == null || v === '' || Number.isNaN(Number(v))) ? null : { t: 'n', v: Number(v) };
   const str = s => s ? { t: 's', v: s } : null;
+  const tail = [];
   FIELDS.forEach(f => {
+    if (f.exportTail) { tail.push(f); return; }
     const head = f.exportLabel || f.label;
     if (f.type === 'nums') {
       f.parts.forEach(p => cols.push({ head: p.exportHeader, get: r => num(r[p.key]) }));
@@ -1188,6 +1325,12 @@ function exportColumns() {
     else if (f.type === 'computed') cols.push({ head, get: r => num(f.compute === 'corrCa' ? computeVal(r, f) : (r[f.key] != null ? r[f.key] : computeVal(r, f))) });
     else if (f.type === 'date') cols.push({ head, get: r => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(r[f.key] || ''); return m ? { t: 'n', v: Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000 + 25569, z: CONFIG.dateFormat } : null; } });
     else cols.push({ head, get: r => { const s = dispVal(r, f.key); return f.numericExport && /^\d+(\.\d+)?$/.test(s) ? num(s) : str(s); } });
+  });
+  // v2.16〜: 追加項目 (術前Hct・術後採血・自動計算値) は既存の列順を変えないよう末尾に追加
+  tail.forEach(f => {
+    if (f.type === 'labgrid') f.parts.forEach(p => cols.push({ head: p.exportHeader, get: r => num(r[p.key]) }));
+    else if (f.type === 'computed') cols.push({ head: f.exportLabel || f.label, get: r => num(computeVal(r, f)) });
+    else cols.push({ head: f.exportLabel || f.label, get: r => num(r[f.key]) });
   });
   return cols;
 }
