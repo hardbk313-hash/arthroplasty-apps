@@ -279,7 +279,7 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
    ===================================================================== */
 const CONFIG = {
   appTitle: 'TKA 患者データ',
-  appVersion: '2.19',
+  appVersion: '2.20',
   sheetName: 'TKA',
   exportTitleCell: 'TKA',
   dateFormat: 'yyyy/mm/dd',
@@ -371,7 +371,13 @@ const CONFIG = {
     { key: 'patella', label: '膝蓋骨置換', type: 'choice', section: '手術情報', options: ['あり', 'なし'] },
     { key: 'los', label: '入院期間', type: 'number', section: '手術情報', unit: '日', min: 0, integer: true },
     { key: 'transfer', label: '転院の有無', type: 'choice', section: '手術情報', options: ['なし', 'あり'] },
-    { key: 'surgOther', label: 'その他（自由記載）', type: 'textarea', section: '手術情報', wide: true }
+    { key: 'surgOther', label: 'その他（自由記載）', type: 'textarea', section: '手術情報', wide: true },
+    // ---- v2.20〜: 術直後レントゲン
+    { subhead: '術直後レントゲン', section: '手術情報' },
+    { key: 'xrayFemurAlign', label: '大腿骨アライメント', type: 'choice', section: '手術情報', options: ['良好', '不良'], exportTail: true, exportXray: true, exportLabel: '術直後_大腿骨アライメント' },
+    { key: 'xrayTibiaAlign', label: '脛骨アライメント', type: 'choice', section: '手術情報', options: ['良好', '不良'], exportTail: true, exportXray: true, exportLabel: '術直後_脛骨アライメント' },
+    { key: 'xrayMikulicz', label: 'ミクリッツ%', type: 'number', section: '手術情報', wide: true, unit: '%', decimal: true, signed: true, min: -50, max: 150, maxDecimals: 1, showHint: true,
+      hint: '下肢機能軸の通過点（脛骨内側端0%・外側端100%）', exportTail: true, exportXray: true, exportLabel: '術直後_ミクリッツ(%)' }
   ],
   // ---- v2.16〜: 術後採血 (術翌日・術後1週・術後2週) と自動計算 (理想体重 Lorentz / 循環血液量 Nadler / Gross出血量 / GNRI)
   // 画面では「手術情報」と「評価」の間の「術後採血」セクションに表示。Excelでは既存の列順を変えないよう全列の末尾に出力 (exportTail)。
@@ -442,6 +448,8 @@ const CONFIG = {
     { key: 'revision', label: '再置換', type: 'choice', wide: true, options: ['なし', 'あり'], textWhen: 'あり', textMode: 'append', textType: 'date', textLabel: '再置換日' },
     // EQ-5D-3L (v2.16〜): 術前・術後1年のみ。紙の質問票からの転記 (領域名と水準 1〜3 のみ)。健康状態 (5桁) と効用値 (日本版換算表) は自動計算。
     // Excelでは既存の列順を変えないよう末尾に出力 (exportTail)。
+    { eqHead: '経過レントゲン評価', timepoints: ['w6', 'm3', 'm6', 'y1', 'y2'] },
+    { key: 'xrayImplantLoose', label: 'インプラントloosening', exportLabel: 'インプラントloosening', type: 'choice', wide: true, options: ['なし', 'あり'], timepoints: ['w6', 'm3', 'm6', 'y1', 'y2'], exportTail: true, exportXray: true },
     { eqHead: 'EQ-5D-3L', timepoints: ['pre', 'y1'] },
     { key: 'eqMo', label: '移動の程度', exportLabel: 'EQ5D_移動', type: 'choice', wide: true, options: ['1', '2', '3'], timepoints: ['pre', 'y1'], exportTail: true, numericExport: true },
     { key: 'eqSc', label: '身の回りの管理', exportLabel: 'EQ5D_身の回り', type: 'choice', wide: true, options: ['1', '2', '3'], timepoints: ['pre', 'y1'], exportTail: true, numericExport: true },
@@ -967,6 +975,7 @@ function validate(d, uid) {
       const n = parseNum(raw);
       if (Number.isNaN(n)) errs[p.key] = '数値で入力してください';
       else if (p.integer && !Number.isInteger(n)) errs[p.key] = '整数で入力してください';
+      else if (p.maxDecimals != null && Math.abs(n * Math.pow(10, p.maxDecimals) - Math.round(n * Math.pow(10, p.maxDecimals))) > 1e-9) errs[p.key] = '小数第' + p.maxDecimals + '位まで入力してください';
       else {
         const lo = p.min != null ? p.min : (f.type === 'nums' && !p.rowLabel ? f.min : null), hi = p.max != null ? p.max : (f.type === 'nums' && !p.rowLabel ? f.max : null);
         if ((f.type === 'number' || f.type === 'nums' || f.type === 'labgrid') && ((lo != null && n < lo) || (hi != null && n > hi))) errs[p.key] = lo != null && hi != null ? lo + '〜' + hi + 'の範囲で入力してください' : (lo != null ? lo + '以上で入力してください' : hi + '以下で入力してください');
@@ -1260,6 +1269,7 @@ function buildField(f, errBox) {
         h('div', { class: 'hint', 'data-transfusion-note': '1' }, '輸血があった場合、Gross出血量は実際より過小評価されます。'));
     } else
     wrap.append(lbl(id), h('div', { class: 'inline' }, el, f.signed ? pmButton(el, f.key, f.label) : null, f.unit ? h('span', { class: 'unit' }, f.unit) : null), errSlot(errBox, f.key));
+    if (f.showHint && f.hint) wrap.append(h('div', { class: 'hint' }, f.hint));
   } else if (f.type === 'computed') {
     const out = h('div', { class: 'computed', id, 'aria-live': 'polite' });
     const note = f.compute === 'corrCa' ? h('div', { class: 'legacynote', 'data-legacy-note': f.key, hidden: true }) : null;
