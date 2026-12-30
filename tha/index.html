@@ -214,6 +214,9 @@ input[type=password]:focus{outline:3px solid rgba(11,99,197,.28);border-color:va
   .labclbl{display:block;font-weight:600;font-size:14px;margin-bottom:3px}
   .labcell input{text-align:left;padding-left:10px}
 }
+
+.tppanel > .subhead{margin-top:10px}
+.eqnote{grid-column:1/-1}
 </style>
 </head>
 <body>
@@ -412,7 +415,18 @@ const CONFIG = {
     { key: 'tug', label: 'TUG', type: 'number', unit: '秒', min: 0, max: 300, decimal: true },
     { key: 'aid', label: '歩行補助具', type: 'choice', wide: true, options: ['なし', 'T字杖', 'ロフストランド杖', '歩行器', '車椅子', 'その他'], textWhen: 'その他', textMode: 'append', textPlaceholder: '歩行補助具の内容' },
     { key: 'comp', label: '合併症', type: 'choice', wide: true, options: ['なし', 'あり'], textWhen: 'あり', textMode: 'append', textPlaceholder: '合併症の内容' },
-    { key: 'revision', label: '再置換', type: 'choice', wide: true, options: ['なし', 'あり'], textWhen: 'あり', textMode: 'append', textType: 'date', textLabel: '再置換日' }
+    { key: 'revision', label: '再置換', type: 'choice', wide: true, options: ['なし', 'あり'], textWhen: 'あり', textMode: 'append', textType: 'date', textLabel: '再置換日' },
+    // EQ-5D-3L (v2.16〜): 術前・術後1年のみ。紙の質問票からの転記 (領域名と水準 1〜3 のみ)。健康状態 (5桁) と効用値 (日本版換算表) は自動計算。
+    // Excelでは既存の列順を変えないよう末尾に出力 (exportTail)。
+    { eqHead: 'EQ-5D-3L', timepoints: ['pre', 'y1'] },
+    { key: 'eqMo', label: '移動の程度', exportLabel: 'EQ5D_移動', type: 'choice', wide: true, options: ['1', '2', '3'], timepoints: ['pre', 'y1'], exportTail: true, numericExport: true },
+    { key: 'eqSc', label: '身の回りの管理', exportLabel: 'EQ5D_身の回り', type: 'choice', wide: true, options: ['1', '2', '3'], timepoints: ['pre', 'y1'], exportTail: true, numericExport: true },
+    { key: 'eqUa', label: 'ふだんの活動', exportLabel: 'EQ5D_活動', type: 'choice', wide: true, options: ['1', '2', '3'], timepoints: ['pre', 'y1'], exportTail: true, numericExport: true },
+    { key: 'eqPd', label: '痛み・不快感', exportLabel: 'EQ5D_痛み', type: 'choice', wide: true, options: ['1', '2', '3'], timepoints: ['pre', 'y1'], exportTail: true, numericExport: true },
+    { key: 'eqAd', label: '不安・ふさぎ込み', exportLabel: 'EQ5D_不安', type: 'choice', wide: true, options: ['1', '2', '3'], timepoints: ['pre', 'y1'], exportTail: true, numericExport: true },
+    { key: 'eqVas', label: 'EQ VAS', exportLabel: 'EQ5D_VAS', type: 'number', unit: '0〜100', min: 0, max: 100, integer: true, wide: true, timepoints: ['pre', 'y1'], exportTail: true },
+    { key: 'eqState', label: 'EQ-5D-3L 健康状態（5桁）', exportLabel: 'EQ5D_健康状態', type: 'computed', compute: 'eqState', timepoints: ['pre', 'y1'], exportTail: true, hint: '5領域の水準を順に並べて自動表示' },
+    { key: 'eqIndex', label: 'EQ-5D-3L 効用値（日本版）', exportLabel: 'EQ5D_効用値', type: 'computed', compute: 'eqIndex', decimals: 3, timepoints: ['pre', 'y1'], exportTail: true, eqNote: true, hint: '5領域から自動計算（日本版換算表）' },
   ],
   listColumns: [
     { cls: 'c-id',   head: 'ID',     get: r => r.pid },
@@ -631,6 +645,10 @@ const FIELDS = (function expand() {
     out.push(f);
   });
   CONFIG.timepoints.forEach(tp => CONFIG.evalFields.forEach(ef => {
+    if (ef.eqHead) {   // 評価タブ内の小見出し (v2.16〜)
+      if (Array.isArray(ef.timepoints) && !ef.timepoints.includes(tp.key)) return;
+      out.push({ subhead: ef.eqHead, tp: tp.key, section: CONFIG.evalSection }); return;
+    }
     // 評価項目に timepoints: ['m3', ...] を書くと、その時期だけに表示されます（省略時は全時期）。
     if (Array.isArray(ef.timepoints) && !ef.timepoints.includes(tp.key)) return;
     const f = Object.assign({}, ef, { key: tp.key + '_' + ef.key, baseKey: ef.key, tp: tp.key, section: CONFIG.evalSection,
@@ -729,6 +747,7 @@ function computeVal(rec, f) {
     return lg;
   }
   // ---- v2.16〜: 理想体重 (Lorentz)・循環血液量 (Nadler)・Gross出血量・GNRI (Bouillanne)
+  if (f.compute === 'eqState' || f.compute === 'eqIndex') return computeEq(rec, f);
   if (f.compute === 'ibw' || f.compute === 'nadler' || f.compute === 'gross' || f.compute === 'gnri') return computeLab(rec, f);
   if (f.compute === 'menoYears') {
     const age = parseNum(rec.age);
@@ -779,6 +798,29 @@ function gnriRisk(v) {
   if (v == null) return '';
   return v >= 98 ? 'リスクなし' : v >= 92 ? '軽度リスク' : v >= 82 ? '中等度リスク' : '高度リスク';
 }
+// EQ-5D-3L 日本版換算表 (TTO value set: Tsuchiya A, et al. Health Econ 2002;11:341–353)
+// 効用値 = 1 − 定数 0.152 − Σ(各領域の水準 2/3 に応じた減点)。11111 は 1。日本版には N3 項はない (EuroQol 配布の計算コードによる)。
+const EQ_DIMS = ['eqMo', 'eqSc', 'eqUa', 'eqPd', 'eqAd'];
+const EQ_COEF = {
+  eqMo: [0, 0.075, 0.418],
+  eqSc: [0, 0.054, 0.102],
+  eqUa: [0, 0.044, 0.133],
+  eqPd: [0, 0.080, 0.194],
+  eqAd: [0, 0.063, 0.112]
+};
+const EQ_CONST = 0.152;
+function eqLevels(rec, tp) {
+  const lv = EQ_DIMS.map(k => { const v = rec[tp + '_' + k]; const n = v == null || v === '' ? null : Number(String(v).normalize('NFKC')); return Number.isInteger(n) && n >= 1 && n <= 3 ? n : null; });
+  return lv.every(n => n != null) ? lv : null;
+}
+function computeEq(rec, f) {
+  const lv = eqLevels(rec, f.tp);
+  if (!lv) return null;
+  if (f.compute === 'eqState') return lv.join('');
+  if (lv.every(n => n === 1)) return 1;
+  let d = EQ_CONST; EQ_DIMS.forEach((k, i) => { d += EQ_COEF[k][lv[i] - 1]; });
+  return Math.round((1 - d) * 1000 + 1e-9) / 1000;
+}
 function corrCaLegacy(rec, f) {
   if (!f.legacyKey) return null;
   for (const k of [f.legacyKey, f.key]) {
@@ -804,6 +846,7 @@ function parseMenoAge(s) {
 }
 function fmtComputed(v, f) {
   if (v == null) return '—';
+  if (typeof v === 'string') return v;   // EQ-5D-3L 健康状態 (5桁)
   const s = v.toFixed(f.decimals == null ? 1 : f.decimals);
   return f.trimZeros && s.indexOf('.') >= 0 ? s.replace(/\.?0+$/, '') : s;
 }
@@ -846,7 +889,7 @@ function normalize(d) {
         const lg = corrCaLegacy(d, f); if (lg != null) o[f.legacyKey] = lg;
         continue;
       }
-      const v = computeVal(d, f); if (v != null) o[f.key] = v; continue; }
+      const v = computeVal(d, f); if (v != null) o[f.key] = f.compute === 'eqState' ? String(v) : v; continue; }
     if (f.type === 'checks') {
       let a = d[f.key]; if (typeof a === 'string') a = a.split(/[、,]/);
       if (Array.isArray(a)) { a = [...new Set(a.map(x => String(x).trim()).filter(Boolean))]; if (a.length) o[f.key] = sortByOptions(a, f.options); }
@@ -1104,7 +1147,7 @@ function showForm(uid) {
     const tabs = h('div', { class: 'tptabs', role: 'tablist', 'aria-label': '評価時期' }, CONFIG.timepoints.map(tp =>
       h('button', { type: 'button', role: 'tab', 'data-tab': tp.key, id: 'tab_' + tp.key, 'aria-selected': 'false', onclick: () => setTab(tp.key), title: tp.label, 'aria-label': tp.label }, tp.tab || tp.label, h('span', { class: 'dot', 'data-dot': tp.key }))));
     const panels = CONFIG.timepoints.map(tp => h('div', { class: 'grid2 tppanel', role: 'tabpanel', 'data-tp-panel': tp.key, hidden: true },
-      FIELDS.filter(f => f.tp === tp.key).map(f => buildField(f, errBox))));
+      FIELDS.filter(f => f.tp === tp.key).map(f => f.subhead ? h('div', { class: 'subhead', 'data-subhead': f.subhead }, f.subhead) : buildField(f, errBox))));
     formHooks.push(() => CONFIG.timepoints.forEach(tp => { const d = document.querySelector('[data-dot="' + tp.key + '"]'); if (d) d.classList.toggle('on', hasTpData(normalize(draft), tp.key)); }));
     return h('div', { class: 'card', 'data-section': sec }, h('h2', null, sec), tabs, panels);
   });
@@ -1159,7 +1202,8 @@ function buildField(f, errBox) {
     const risk = f.risk ? h('span', { class: 'risktag', 'data-risk': f.key, hidden: true }) : null;
     const upd = () => { const v = computeVal(draft, f); out.textContent = fmtComputed(v, f); if (risk) { const t = gnriRisk(v); risk.textContent = t; risk.hidden = !t; risk.dataset.level = v == null ? '' : v >= 98 ? '0' : v >= 92 ? '1' : v >= 82 ? '2' : '3'; } if (note) { const lg = corrCaIsLegacy(draft, f); note.hidden = !lg; note.textContent = lg ? '旧データ（手入力の補正Ca）' : ''; } };
     formHooks.push(upd);
-    [lbl(null), h('div', { class: 'inline' }, out, f.unit ? h('span', { class: 'unit' }, f.unit) : null, risk), note, f.hint ? h('div', { class: 'hint' }, f.hint) : null].forEach(x => { if (x) wrap.append(x); });
+    [lbl(null), h('div', { class: 'inline' }, out, f.unit ? h('span', { class: 'unit' }, f.unit) : null, risk), note, f.hint ? h('div', { class: 'hint' }, f.hint) : null,
+      f.eqNote ? h('div', { class: 'hint eqnote' }, 'EQ-5D™ is a trade mark of the EuroQol Research Foundation. 効用値は日本版EQ-5D-3L換算表（Tsuchiya et al. 2002）による') : null].forEach(x => { if (x) wrap.append(x); });
   } else if (f.type === 'select') {
     // プルダウン (v2.12〜)。プリセット + 「その他」(自由記載)。値は従来どおり同じキーに文字列で保存する。
     const cur = draft[f.key] != null ? String(draft[f.key]) : '';
@@ -1313,6 +1357,7 @@ function exportColumns() {
   const str = s => s ? { t: 's', v: s } : null;
   const tail = [];
   FIELDS.forEach(f => {
+    if (f.subhead) return;   // 評価タブ内の小見出しは出力しない
     if (f.exportTail) { tail.push(f); return; }
     const head = f.exportLabel || f.label;
     if (f.type === 'nums') {
@@ -1330,6 +1375,8 @@ function exportColumns() {
   tail.forEach(f => {
     if (f.type === 'labgrid') f.parts.forEach(p => cols.push({ head: p.exportHeader, get: r => num(r[p.key]) }));
     else if (f.type === 'computed') cols.push({ head: f.exportLabel || f.label, get: r => num(computeVal(r, f)) });
+    else if (f.compute === 'eqState') cols.push({ head: f.exportLabel || f.label, get: r => { const v = computeVal(r, f); return v == null ? null : { t: 's', v: String(v), z: '@' }; } });   // 文字列として保持
+    else if (f.type === 'choice') cols.push({ head: f.exportLabel || f.label, get: r => { const s = dispVal(r, f.key); return f.numericExport && /^\d+(\.\d+)?$/.test(s) ? num(s) : str(s); } });
     else cols.push({ head: f.exportLabel || f.label, get: r => num(r[f.key]) });
   });
   return cols;
