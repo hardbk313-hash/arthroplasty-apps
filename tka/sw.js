@@ -1,5 +1,5 @@
 /* TKA 患者データ — offline cache (scope = this folder only) */
-const CACHE = 'tka-pwa-v2-ab4ce6a3a0';
+const CACHE = 'tka-pwa-v2-3d1a3cd2fa';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './apple-touch-icon.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));

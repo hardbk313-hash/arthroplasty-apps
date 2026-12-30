@@ -225,6 +225,27 @@ input[type=password]:focus{outline:3px solid rgba(11,99,197,.28);border-color:va
 .labday button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
 .field input:disabled{background:#f1f4f8;color:var(--muted);opacity:.7}
 .field.conditional-on input{border-color:var(--accent)}
+
+/* ---- v2.19: 複数選択プルダウン ---- */
+.ms{min-width:0}
+.ms-toggle{width:100%;min-height:50px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;border:1.5px solid var(--line);border-radius:10px;background:#fff;color:var(--text);font:inherit;text-align:left}
+.ms.open .ms-toggle{border-color:var(--accent)}
+.ms-summary{display:flex;flex-wrap:wrap;gap:6px;min-width:0;flex:1}
+.ms-placeholder{color:var(--muted)}
+.ms-chip{display:inline-block;max-width:100%;overflow-wrap:anywhere;padding:3px 10px;border-radius:16px;background:#e6f3f0;color:var(--accent-d);font-size:14px;font-weight:600}
+.ms-arrow{flex:none;font-size:18px;color:var(--muted)}
+.ms.open .ms-arrow{transform:rotate(180deg)}
+.ms-panel{margin-top:4px;padding:10px;border:1.5px solid var(--accent);border-radius:10px;background:#fff;box-shadow:0 4px 12px rgba(0,0,0,.08)}
+.ms-list{display:grid;grid-template-columns:1fr;gap:6px}
+.field .ms-option{display:flex;align-items:center;gap:10px;min-height:48px;margin:0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-weight:400;font-size:16px;cursor:pointer;min-width:0}
+.ms-option.on{background:#eef7f5;border-color:var(--accent);font-weight:600}
+.ms-option input{appearance:auto;flex:none;width:22px;height:22px;min-height:0;margin:0;padding:0;accent-color:var(--accent)}
+.ms-option span{min-width:0;overflow-wrap:anywhere}
+.ms-other label{display:block;font-size:14px;margin-bottom:4px}
+.ms-other input{width:100%}
+.ms-actions{display:flex;justify-content:flex-end;margin-top:10px}
+.ms-done{font:inherit;font-weight:700;min-height:44px;min-width:120px;padding:0 18px;border:0;border-radius:10px;background:var(--accent);color:#fff}
+@media (min-width:600px){.ms-list{grid-template-columns:1fr 1fr}}
 </style>
 </head>
 <body>
@@ -258,7 +279,7 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
    ===================================================================== */
 const CONFIG = {
   appTitle: 'THA 患者データ',
-  appVersion: '2.18',
+  appVersion: '2.19',
   sheetName: 'THA',
   exportTitleCell: 'THA',
   dateFormat: 'yyyy/mm/dd',
@@ -354,6 +375,11 @@ const CONFIG = {
       options: ['セラミック', 'メタル(CoCr)', 'オキシニウム', 'その他'], textWhen: 'その他', textMode: 'replace', textPlaceholder: '骨頭材質を入力' },
     { key: 'los', label: '入院期間', type: 'number', section: '手術情報', unit: '日', min: 0, integer: true },
     { key: 'transfer', label: '転院の有無', type: 'choice', section: '手術情報', options: ['なし', 'あり'] },
+    // ---- v2.19〜: 術直後レントゲン
+    { subhead: '術直後レントゲン', section: '手術情報' },
+    { key: 'xrayStemAlign', label: 'ステムアライメント', type: 'choice', section: '手術情報', options: ['良好', '不良'], exportTail: true, exportXray: true, exportLabel: '術直後_ステムアライメント' },
+    { key: 'xrayCupAlign', label: 'カップアライメント', type: 'choice', section: '手術情報', options: ['良好', '不良'], exportTail: true, exportXray: true, exportLabel: '術直後_カップアライメント' },
+    { key: 'xrayLegDiff', label: '10mm以上の脚長差', type: 'choice', wide: true, section: '手術情報', options: ['なし', 'あり'], exportTail: true, exportXray: true, exportLabel: '術直後_脚長差10mm以上' },
   ],
   // ---- v2.16〜: 術後採血 (術翌日・術後1週・術後2週) と自動計算 (理想体重 Lorentz / 循環血液量 Nadler / Gross出血量 / GNRI)
   // 画面では「手術情報」と「評価」の間の「術後採血」セクションに表示。Excelでは既存の列順を変えないよう全列の末尾に出力 (exportTail)。
@@ -428,6 +454,13 @@ const CONFIG = {
     { key: 'revision', label: '再置換', type: 'choice', wide: true, options: ['なし', 'あり'], textWhen: 'あり', textMode: 'append', textType: 'date', textLabel: '再置換日' },
     // EQ-5D-3L (v2.16〜): 術前・術後1年のみ。紙の質問票からの転記 (領域名と水準 1〜3 のみ)。健康状態 (5桁) と効用値 (日本版換算表) は自動計算。
     // Excelでは既存の列順を変えないよう末尾に出力 (exportTail)。
+    { eqHead: '経過レントゲン評価', timepoints: ['w6', 'm3', 'm6', 'y1', 'y2'] },
+    { key: 'xraySubsidence', label: 'ステム沈下', exportLabel: 'ステム沈下', type: 'choice', options: ['なし', 'あり'], timepoints: ['w6', 'm3', 'm6', 'y1', 'y2'], exportTail: true, exportXray: true },
+    { key: 'xrayStemLoose', label: 'ステムloosening', exportLabel: 'ステムloosening', type: 'choice', options: ['なし', 'あり'], timepoints: ['w6', 'm3', 'm6', 'y1', 'y2'], exportTail: true, exportXray: true },
+    { key: 'xrayCupLoose', label: 'カップloosening', exportLabel: 'カップloosening', type: 'choice', wide: true, options: ['なし', 'あり'], timepoints: ['w6', 'm3', 'm6', 'y1', 'y2'], exportTail: true, exportXray: true },
+    { key: 'xrayPeri', label: 'インプラント周囲反応', exportLabel: 'インプラント周囲反応', type: 'checks', dropdown: true, wide: true, exclusive: 'なし',
+      options: ['なし', 'Hypercortical（皮質骨肥厚）', 'Osteolysis（骨溶解）', 'Radiolucent line', 'Spot weld', 'Stress shielding', 'Pedestal formation', 'Calcar resorption', '異所性骨化', 'その他'],
+      optionLabels: { 'その他': 'その他（自由記載）' }, timepoints: ['w6', 'm3', 'm6', 'y1', 'y2'], exportTail: true, exportXray: true },
     { eqHead: 'EQ-5D-3L', timepoints: ['pre', 'y1'] },
     { key: 'eqMo', label: '移動の程度', exportLabel: 'EQ5D_移動', type: 'choice', wide: true, options: ['1', '2', '3'], timepoints: ['pre', 'y1'], exportTail: true, numericExport: true },
     { key: 'eqSc', label: '身の回りの管理', exportLabel: 'EQ5D_身の回り', type: 'choice', wide: true, options: ['1', '2', '3'], timepoints: ['pre', 'y1'], exportTail: true, numericExport: true },
@@ -871,6 +904,10 @@ function dispVal(rec, key) {
   const f = F(key); if (!f) return '';
   if (f.type === 'rom') return romText(rec, f);
   if (f.type === 'nums') { const t = f.parts.filter(p => !isEmpty(rec[p.key])).map(p => (p.rowLabel ? p.rowLabel + ' ' : '') + p.label + ' ' + rec[p.key]); if (f.legacy && !isEmpty(rec[f.legacy.key])) t.push(f.legacy.label + ': ' + rec[f.legacy.key]); return t.join(' / '); }
+  if (f.type === 'checks' && f.dropdown) {
+    const arr = Array.isArray(rec[key]) ? rec[key] : []; const t = String(rec[key + '_text'] || '').trim();
+    return arr.map(v => v === 'その他' && t ? 'その他（' + t + '）' : v).join('、');
+  }
   if (f.type === 'checks') {
     const arr = Array.isArray(rec[key]) ? rec[key] : []; const t = String(rec[key + '_text'] || '').trim();
     return arr.concat(t ? [t] : []).join('、');
@@ -901,6 +938,17 @@ function normalize(d) {
         continue;
       }
       const v = computeVal(d, f); if (v != null) o[f.key] = f.compute === 'eqState' ? String(v) : v; continue; }
+    if (f.type === 'checks' && f.dropdown) {
+      let a = d[f.key]; if (typeof a === 'string') a = a.split(/[、,]/);
+      if (Array.isArray(a)) {
+        a = [...new Set(a.map(x => String(x).trim()).filter(Boolean))];
+        if (a.length > 1 && a.includes(f.exclusive)) a = a.filter(x => x !== f.exclusive);
+        if (a.length) o[f.key] = sortByOptions(a, f.options);
+        const t = String(d[f.key + '_text'] || '').trim();
+        if (a.includes('その他') && t) o[f.key + '_text'] = t;
+      }
+      continue;
+    }
     if (f.type === 'checks') {
       let a = d[f.key]; if (typeof a === 'string') a = a.split(/[、,]/);
       if (Array.isArray(a)) { a = [...new Set(a.map(x => String(x).trim()).filter(Boolean))]; if (a.length) o[f.key] = sortByOptions(a, f.options); }
@@ -1280,6 +1328,53 @@ function buildField(f, errBox) {
       txt = h('div', { class: 'subtext', hidden: true }, f.textLabel ? h('div', { class: 'sublbl' }, f.textLabel) : null, inp); wrap.append(txt);
     }
     refresh();
+  } else if (f.type === 'checks' && f.dropdown) {
+    // v2.19〜: 複数選択できるプルダウン (インプラント周囲反応)。「なし」は他の項目と排他。
+    if (!Array.isArray(draft[f.key])) draft[f.key] = typeof draft[f.key] === 'string' && draft[f.key] ? draft[f.key].split(/[、,]/) : [];
+    const opts = f.options.slice(); draft[f.key].forEach(v => { if (!opts.includes(v)) opts.push(v); });
+    const name = o => (f.optionLabels && f.optionLabels[o]) || o;
+    const summary = h('span', { class: 'ms-summary' });
+    const panelId = 'ms_' + f.key;
+    const toggle = h('button', { type: 'button', class: 'ms-toggle', id: 'f_' + f.key, 'aria-label': f.label + '（複数選択可）', 'aria-expanded': 'false', 'aria-controls': panelId },
+      summary, h('span', { class: 'ms-arrow', 'aria-hidden': 'true' }, '▾'));
+    const list = h('div', { class: 'ms-list', role: 'group', 'aria-label': f.label });
+    const other = h('input', { type: 'text', 'data-text-for': f.key, placeholder: 'その他（自由記載）', value: draft[f.key + '_text'] || '', autocomplete: 'off', 'aria-label': f.label + ' その他' });
+    const otherWrap = h('div', { class: 'subtext ms-other', hidden: true }, h('label', { for: 'ms_other_' + f.key }, 'その他（自由記載）'), other);
+    other.id = 'ms_other_' + f.key;
+    const setOpen = open => {
+      panel.hidden = !open;
+      toggle.setAttribute('aria-expanded', String(open));
+      box.classList.toggle('open', open);
+    };
+    const refresh = () => {
+      const a = draft[f.key];
+      list.querySelectorAll('input[type=checkbox]').forEach(c => { c.checked = a.includes(c.value); c.closest('label').classList.toggle('on', c.checked); });
+      summary.replaceChildren();
+      if (!a.length) summary.append(h('span', { class: 'ms-placeholder' }, '選択してください（複数選択可）'));
+      else a.forEach(v => summary.append(h('span', { class: 'ms-chip' }, name(v))));
+      otherWrap.hidden = !a.includes('その他');
+    };
+    opts.forEach(o => {
+      const c = h('input', { type: 'checkbox', value: o });
+      c.addEventListener('change', () => {
+        let a = draft[f.key].slice();
+        if (c.checked) {
+          if (o === f.exclusive) a = [o];
+          else a = a.filter(v => v !== f.exclusive).concat([o]);
+        } else a = a.filter(v => v !== o);
+        draft[f.key] = sortByOptions(a, f.options);
+        refresh(); onDraftChange();
+      });
+      list.append(h('label', { class: 'ms-option' }, c, h('span', null, name(o))));
+    });
+    other.addEventListener('input', () => { draft[f.key + '_text'] = other.value; onDraftChange(); });
+    const done = h('button', { type: 'button', class: 'ms-done', onclick: () => { setOpen(false); toggle.focus(); } }, '閉じる');
+    const panel = h('div', { class: 'ms-panel', id: panelId, hidden: true }, list, otherWrap, h('div', { class: 'ms-actions' }, done));
+    const box = h('div', { class: 'ms' }, toggle, panel);
+    toggle.addEventListener('click', () => setOpen(panel.hidden));
+    box.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) { setOpen(false); toggle.focus(); } });
+    wrap.append(h('div', { class: 'lbl' }, f.label, h('span', { class: 'lnote' }, '複数選択可')), box);
+    refresh();
   } else if (f.type === 'checks') {
     const seg = h('div', { class: 'seg checks', role: 'group', 'aria-label': f.label + '（複数選択可）' });
     if (!Array.isArray(draft[f.key])) draft[f.key] = typeof draft[f.key] === 'string' && draft[f.key] ? draft[f.key].split(/[、,]/) : [];
@@ -1410,12 +1505,16 @@ function exportColumns() {
     else cols.push({ head, get: r => { const s = dispVal(r, f.key); return f.numericExport && /^\d+(\.\d+)?$/.test(s) ? num(s) : str(s); } });
   });
   // v2.16〜: 追加項目 (術前Hct・術後採血・自動計算値) は既存の列順を変えないよう末尾に追加
-  const orderedTail = tail.filter(f => !f.exportLast).concat(tail.filter(f => f.exportLast));
+  const orderedTail = tail.filter(f => !f.exportLast && !f.exportXray).concat(tail.filter(f => f.exportLast), tail.filter(f => f.exportXray));
   orderedTail.forEach(f => {
     if (f.type === 'labgrid') f.parts.forEach(p => cols.push({ head: p.exportHeader, get: r => num(r[p.key]) }));
     else if (f.type === 'computed') cols.push({ head: f.exportLabel || f.label, get: r => num(computeVal(r, f)) });
     else if (f.compute === 'eqState') cols.push({ head: f.exportLabel || f.label, get: r => { const v = computeVal(r, f); return v == null ? null : { t: 's', v: String(v), z: '@' }; } });   // 文字列として保持
     else if (f.enableWhen) cols.push({ head: f.exportLabel || f.label, get: r => r[f.enableWhen.key] === f.enableWhen.value ? num(r[f.key]) : null });
+    else if (f.type === 'checks' && f.dropdown) {
+      cols.push({ head: f.exportLabel || f.label, get: r => str(Array.isArray(r[f.key]) ? r[f.key].join('、') : '') });
+      cols.push({ head: (f.exportLabel || f.label) + '_その他', get: r => str(Array.isArray(r[f.key]) && r[f.key].includes('その他') ? String(r[f.key + '_text'] || '').trim() : '') });
+    }
     else if (f.type === 'choice') cols.push({ head: f.exportLabel || f.label, get: r => { const s = dispVal(r, f.key); return f.numericExport && /^\d+(\.\d+)?$/.test(s) ? num(s) : str(s); } });
     else cols.push({ head: f.exportLabel || f.label, get: r => num(r[f.key]) });
   });
